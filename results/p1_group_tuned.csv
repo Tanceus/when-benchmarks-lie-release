@@ -1,0 +1,20 @@
+part,model,setting,acc,f1,auc,auc_sd,pooled_oof_auc,random_split_auc_group_tuned
+Table III (group-tuned),logreg,"UCI random-split test, f18",0.5863829787234043,0.3076923076923077,0.6087086182664256,,,
+Table V (group-tuned),logreg,"Sakar, f13",,,0.6788748522458629,,,
+Table V (group-tuned),logreg,"Oxford, f13",,,0.7653061224489796,,,
+Table III (group-tuned),svm,"UCI random-split test, f18",0.5804255319148937,0.18780889621087316,0.6159544815694056,,,
+Table V (group-tuned),svm,"Sakar, f13",,,0.690764442966903,,,
+Table V (group-tuned),svm,"Oxford, f13",,,0.7036564625850341,,,
+Table III (group-tuned),rf,"UCI random-split test, f18",0.8791489361702127,0.8621359223300971,0.9464000992098642,,,
+Table V (group-tuned),rf,"Sakar, f13",,,0.5967651078605201,,,
+Table V (group-tuned),rf,"Oxford, f13",,,0.6381802721088435,,,
+Table III (group-tuned),xgb,"UCI random-split test, f18",0.908936170212766,0.8976076555023923,0.9666849732487687,,,
+Table V (group-tuned),xgb,"Sakar, f13",,,0.5568022310874704,,,
+Table V (group-tuned),xgb,"Oxford, f13",,,0.6146541950113378,,,
+Table III (group-tuned),stack,"UCI random-split test, f18",0.10893617021276596,0.01874414245548266,0.044473183809895,,,
+Table V (group-tuned),stack,"Sakar, f13",,,0.33289007092198586,,,
+Table V (group-tuned),stack,"Oxford, f13",,,0.3459467120181406,,,
+"Table IV (nested, group-tuned)",logreg,"GroupKFold 5, f18",,,0.425034256974946,0.07970688055661843,0.36001655545048283,0.6087086182664256
+"Table IV (nested, group-tuned)",svm,"GroupKFold 5, f18",,,0.37459697304508066,0.06466656433108572,0.3840075482270809,0.6159544815694056
+"Table IV (nested, group-tuned)",rf,"GroupKFold 5, f18",,,0.4095630200148103,0.14634538215061563,0.37753933514085714,0.9464000992098642
+"Table IV (nested, group-tuned)",xgb,"GroupKFold 5, f18",,,0.41380124267449236,0.12238192624592746,0.37734343606390386,0.9666849732487687

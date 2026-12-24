@@ -1,0 +1,1720 @@
+% ============================================================
+% Manuscript - target venue TBD
+% Full rewrite for original submission. Compiles with pdflatex.
+% ============================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{balance}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{placeins}
+\graphicspath{{figures_v28_corrected/}}
+
+% ---- Shorthands ------------------------------------------
+\newcommand{\Psrc}{P_{\mathrm{S}}}
+\newcommand{\Ptgt}{P_{\mathrm{T}}}
+\newcommand{\Rtgt}{R_{\mathrm{T}}}
+\newcommand{\Ext}{\mathrm{Ext}}
+
+\begin{document}
+
+% ---- TITLE ----------------------------------------------
+\title{When Benchmarks Lie: Subject Identity Leakage and\\
+       Cross-Domain Failure in Voice-Based\\
+       Parkinson's Severity Classification}
+
+% ---- AUTHORS --------------------------------------------
+\author{
+  \IEEEauthorblockN{Tanishq Nalawade}
+  \IEEEauthorblockA{
+    Supervised by Prof.\ Deepak Mane\\
+    Department of Computer Engineering\\
+    Vishwakarma University, Pune\\
+    \textit{202201818@vupune.ac.in}
+  }
+}
+
+\maketitle
+
+% ---- ABSTRACT -------------------------------------------
+\begin{abstract}
+Can domain adaptation rescue Parkinson's disease (PD) voice models on
+new corpora? We trained on UCI Telemonitoring and tested CORAL, a
+class-conditional variant (CC-CORAL), and an adversarial network, each
+against its unadapted learner, on Sakar (252 speakers) and Oxford/Kaggle
+(32). No adaptation gain survived our checks. The strongest (CC-CORAL on
+Sakar, patient-disjoint tuning) raised an SVM's AUC from 0.691 to 0.717
+($p\!=\!0.014$). It failed Holm correction over six tests
+($p\!=\!0.084$) and vanished at library defaults ($-0.015$) and the
+hyperparameter-grid median ($-0.009$). Unadapted logistic regression
+outscored every adapted model under row-level tuning and, at library
+defaults, gave our best Sakar AUC (0.724, no Sakar labels used).
+Training on a corpus with matching PD-vs-healthy labels gave no
+detectable gain. On both external corpora, a constant PD-rate forecast
+beat every unadapted UCI-trained model on Brier score. XGBoost fell from
+0.967 on a random split to 0.414 on held-out patients, no better than
+chance (permutation $p\!=\!0.45$), and voice features named the speaker
+of 60.6\% of recordings (guessing: 2.4\%). Stacking scored 0.044 on the
+random split, because its meta-learner, trained on held-out patients,
+gave negative weights to models that only look strong on a random split.
+We recommend patient-disjoint tuning and default-setting unadapted
+baselines.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Parkinson's disease, voice biomarkers, subject leakage, GroupKFold,
+distribution shift, domain adaptation, CORAL, calibration,
+clinical machine learning.
+\end{IEEEkeywords}
+
+% =========================================================
+\section{Introduction}
+% =========================================================
+
+\subsection{Motivation}
+We started this project expecting the usual story: high accuracy on the
+UCI Parkinson's Telemonitoring corpus, modest drops under distribution
+shift, a tidy paper. What we got was different. Once we enforced a
+patient-disjoint cross-validation split, our best model collapsed from
+an AUC of 0.97 to 0.41, and every other learner fell to between 0.37 and
+0.43---no better than chance.
+Nothing about the training procedure had changed. Only the rule that
+prevented the same patient from sitting on both sides of the split.
+
+That finding reframes a large body of voice-based PD work that uses
+random-row splits on longitudinal corpora. If GroupKFold can erase
+nearly all of the apparent signal, the signal was never disease
+severity. It was speaker identity. This paper documents that gap,
+shows that it survives cross-corpus evaluation, calibration audit, and
+threshold sweeps, and tests whether domain adaptation, including a
+class-conditional variant of CORAL, can recover the loss.
+We found no gain that survives a change of tuning protocol, library
+defaults, the median of the hyperparameter grid, and a correction for
+multiple tests. Our best AUC on Sakar, 0.724, comes from logistic
+regression at its library defaults, with no adaptation at all.
+
+\subsection{Distribution Shift}
+Supervised learning bounds expected loss under the assumption that the
+test data is drawn from the same distribution as the training data.
+In clinical voice analysis this assumption almost never holds:
+microphones differ, recording rooms differ, patient cohorts differ, and the
+clinical scoring instrument used to derive labels differs between
+studies~\cite{quinonero2009,ben2010}. We therefore expect a non-zero
+gap between internal benchmark numbers and operational numbers. What
+was unexpected here is how much of the internal number was an artefact
+of leakage in the first place---before any shift even enters the picture.
+
+\subsection{What Existing Work Misses}
+Three habits in published PD-voice studies inflate reported performance.
+First, many studies split recordings rather than
+patients~\cite{kumar2026}, even though the UCI Telemonitoring corpus
+contains roughly 140 recordings per patient~\cite{tsanas2010}. Recent
+work has started to measure or avoid this
+problem~\cite{datta2026,kumar2026,omodunbi2025}. Second, cross-corpus
+evaluation is less common, and when present it is often reported as a
+single accuracy number,
+without calibration or threshold diagnostics. Third, post-hoc tools
+like SHAP~\cite{lundberg2017} are read as mechanistic validation,
+ignoring that an attribution is conditional on the fitted model and
+training distribution, not on the target population.
+
+A separate practice that we believe matters: \textit{motor\_UPDRS} and
+\textit{total\_UPDRS} are routinely retained as predictors in published
+pipelines that derive the severity label from one of those same scores.
+The model is given the answer, then graded on a multiple-choice exam.
+We were surprised to find this in our own initial pipeline, and we
+suspect we are not alone.
+
+\subsection{Contributions}
+This paper makes four contributions, in order of importance:
+\begin{enumerate}[label=(\arabic*)]
+  \item \textbf{No adaptation gain survives.} We test CORAL, CC-CORAL, and
+    DANN against the same learner without adaptation on two external
+    corpora. None of the six tests is significant after a Holm
+    correction (Table~\ref{tab:same}). The largest tuned gain, $+0.026$
+    for CC-CORAL on Sakar, turns negative at library defaults and at the
+    grid median (Table~\ref{tab:fragility}). The highest Sakar AUC in
+    our main results, 0.724, belongs to unadapted logistic regression at
+    its library defaults (Table~\ref{tab:main}).
+  \item \textbf{Subject-identity leakage is the dominant signal} in
+    random-split evaluations of UCI Parkinson's Telemonitoring. XGBoost
+    moves from 0.967 AUC (random split) to 0.414 (GroupKFold), and no
+    learner differs from chance in a patient-level permutation test. We
+    give a per-fold breakdown (Table~\ref{tab:folds}) and a direct
+    speaker-identification probe: 60.6\% correct against a chance level
+    of 2.4\%.
+  \item \textbf{Patient-disjoint stacking inverts models that look strong.}
+    A meta-learner trained on patient-disjoint predictions gives its
+    base learners negative weights and scores 0.044 on the random split.
+    With row-level folds, the same base learners stack to 0.965
+    (Table~\ref{tab:stackmeta}).
+  \item \textbf{An evaluation protocol that keeps target labels out of every
+    model} and does not rest on one setting. Every hyperparameter,
+    including DANN's, is tuned on held-out UCI patients. Each external
+    AUC is also given at library defaults and over the full grid, and
+    all scores are reported raw. The same models get a calibration audit
+    against a prevalence-only baseline, a threshold study (the only step
+    that uses target labels) scored on held-out subjects, and
+    subject-clustered bootstrap intervals for every AUC comparison.
+\end{enumerate}
+
+The paper proceeds as follows. Section~II reviews related work.
+Section~III formalises the shift setting. Section~IV describes the
+methodology, including CC-CORAL. Section~V states the experimental
+protocol. Section~VI reports results. Section~VII discusses mechanism.
+Sections~VIII--XI cover deployment guidance, limitations, future work,
+and conclusions.
+
+% =========================================================
+\section{Related Work}
+% =========================================================
+
+\subsection{Voice Biomarkers in Parkinson's Disease}
+Little et al.~\cite{little2009} introduced dysphonia measures for
+remote PD telemonitoring, showing that jitter, shimmer, and harmonics-
+to-noise descriptors can discriminate PD from healthy controls under
+laboratory recording conditions. Tsanas and colleagues
+\cite{tsanas2010,tsanas2011,tsanas2012} extended this line of work
+with nonlinear dynamical features (RPDE, DFA, PPE) and demonstrated
+that voice signals correlate with UPDRS scores well enough to support
+regression. The corpus released alongside~\cite{tsanas2010} has since
+become the standard reference for tabular PD-voice machine learning.
+
+Many studies in this line report a single accuracy or AUC on a random
+split of the same corpus they trained on. Calibration and cross-corpus
+transfer are reported less often. Our results suggest this convention has
+been quietly inflating the field's view of what these models can do.
+
+\subsection{Subject-Level Evaluation in PD Voice ML}
+Several recent studies do keep speakers apart. Datta and Miranda
+Soberanis~\cite{datta2026} compare recording-level with subject-level
+splitting on three public PD datasets: voice classification on the 195
+Oxford recordings, regression of total UPDRS on UCI Telemonitoring, and
+blood transcriptomics. With subjects kept apart, the voice AUC falls from
+0.892 to 0.780 and the telemonitoring $R^2$ from 0.105 to $-0.037$. The
+second result is in line with ours, where no learner beats chance on
+unseen patients. Kumar et al.~\cite{kumar2026} build subject-wise folds
+of the Sakar corpus that keep the class and gender ratios, and select
+features inside each training fold. Omodunbi et
+al.~\cite{omodunbi2025} hold out 9 of the 31 Oxford subjects and report
+84.7\% accuracy per recording and 77.8\% per subject for a stacked
+ensemble. The audit of Datta and Miranda Soberanis is the closest to
+ours, but it measures leakage inside each dataset: it uses no external
+corpus, no domain adaptation, and no calibration analysis. This paper
+adds four things: adaptation across corpora, tested against the same
+learner without adaptation at library defaults, over the grid, and at
+tuned settings; the inversion of a stacked ensemble trained on
+patient-disjoint folds; transfer between the two external corpora; and
+calibration measured against a prevalence-only baseline.
+
+\subsection{Tabular Learners for Clinical Data}
+Random Forests~\cite{breiman2001} and gradient-boosted trees
+\cite{chen2016} dominate structured biomedical pipelines because they
+tolerate correlated inputs and need little tuning. RBF
+SVMs~\cite{cortes1995} remain competitive on small-to-medium tabular
+problems. SHAP~\cite{lundberg2017} is the standard explainability tool
+in the literature but offers no invariance guarantee under shift.
+
+\subsection{Domain Adaptation}
+Quinonero-Candela et al.~\cite{quinonero2009} provide the classical
+taxonomy of dataset shift (covariate, label, concept). Ben-David et
+al.~\cite{ben2010} prove a target-risk bound in terms of source risk
+plus an $\mathcal{H}\Delta\mathcal{H}$ divergence between domains.
+CORAL~\cite{sun2016} aligns source and target second-order moments.
+DANN~\cite{ganin2016} uses gradient reversal to learn a domain-
+invariant encoder. Both target $P(X)$, not $P(Y|X)$. CC-CORAL,
+described in Section~IV, makes the alignment class-conditional.
+
+\subsection{Calibration and Threshold Selection}
+Niculescu-Mizil and Caruana~\cite{niculescu2005} showed that many
+discriminative classifiers produce uncalibrated probabilities.
+Zadrozny and Elkan~\cite{zadrozny2002} introduced isotonic regression
+as a non-parametric post-hoc remedy. Fawcett~\cite{fawcett2006}
+reviews threshold-dependent metrics and the limits of ROC analysis.
+We use all three: isotonic calibration on UCI scores, Brier and ECE
+as scoring rules, and F1-versus-threshold sweeps for operating points.
+
+\subsection{Other PD Corpora}
+We use two further corpora for cross-domain testing. The Sakar et
+al.~\cite{sakar2019} dataset contains 756 voice recordings collected
+for PD detection in a clinical setting. The Oxford/Kaggle dataset
+(195 recordings) is a smaller detection corpus widely used in
+introductory PD-voice tutorials. Both differ from UCI Telemonitoring
+in task definition (detection rather than severity) and in acquisition
+conditions, which is precisely the kind of mismatch a deployed system
+would face.
+
+% =========================================================
+\section{Problem Formulation}
+% =========================================================
+
+Let $\mathcal{X}\!\subset\!\mathbb{R}^d$ be the acoustic feature space
+and $\mathcal{Y}\!=\!\{0,1\}$ be the binary severity space. We denote
+the source distribution as $\Psrc(X,Y)$ (UCI Telemonitoring under its
+acquisition protocol and the $\text{total\_UPDRS}\!\geq\!30$ rule),
+and any target distribution as $\Ptgt(X,Y)$ (Sakar or Oxford/Kaggle).
+Distribution shift means $\Psrc(X,Y)\!\neq\!\Ptgt(X,Y)$.
+
+\subsection{Shift Taxonomy}
+We use the standard three-way split:
+\begin{align}
+\text{Covariate:} & \quad \Psrc(Y|X)\!=\!\Ptgt(Y|X),\ \Psrc(X)\!\neq\!\Ptgt(X) \\
+\text{Label:}     & \quad \Psrc(Y)\!\neq\!\Ptgt(Y) \\
+\text{Concept:}   & \quad \Psrc(Y|X)\!\neq\!\Ptgt(Y|X)
+\end{align}
+The transfer scenario here arguably contains all three. UCI labels are
+\emph{severity} bins derived from continuous UPDRS, while Sakar and
+Oxford labels are \emph{detection} bins (PD vs.\ healthy). The feature
+marginals also shift, as we will show with KDE plots in Section~VI.
+
+\subsection{Risk and Calibration}
+A scorer $f\!:\!\mathcal{X}\!\to\![0,1]$ produces posterior estimates;
+hard predictions follow as $\hat Y(t)\!=\!\mathbb{I}(f(X)\!\geq\!t)$.
+Target risk under $0$--$1$ loss is
+\begin{equation}
+\Rtgt(f,t)=\mathbb{E}_{(X,Y)\sim \Ptgt}\bigl[\mathbb{I}(\hat Y(t)\!\neq\!Y)\bigr].
+\end{equation}
+Ben-David et al.~\cite{ben2010} bound $\Rtgt$ by source risk plus a
+divergence term; when that divergence is large, the bound becomes
+vacuous and one is forced to measure $\Rtgt$ empirically. We do.
+
+Calibration error is reported as ECE and Brier score:
+\begin{align}
+\mathrm{ECE} &=\sum_{b=1}^{B}\tfrac{n_b}{N}\bigl|\mathrm{conf}_b-\mathrm{acc}_b\bigr|,\\
+\mathrm{Brier} &=\tfrac{1}{N}\sum_{i=1}^{N}(\hat p_i-y_i)^{2}.
+\end{align}
+Brier is a strictly proper scoring rule, which is why we use it as the
+primary calibration metric.
+
+\subsection{Subject-Identity Leakage}
+A longitudinal voice corpus contains $K$ patients each contributing
+$m_k$ recordings. Let $s_i\!\in\!\{1,\ldots,K\}$ be the speaker of
+recording $i$. A random row-level split with probability
+$1-(1-\rho)^{m_k}$ places at least one recording from speaker $k$
+in both train and test, where $\rho$ is the test fraction. For
+$m_k\!=\!140$ and $\rho\!=\!0.2$, this probability is
+indistinguishable from $1$. Any speaker-specific structure
+(fundamental frequency, prosody, breath pattern) becomes a
+high-capacity shortcut. A patient-disjoint split forces
+$s_{\mathrm{train}}\cap s_{\mathrm{test}}\!=\!\emptyset$, which is
+what GroupKFold enforces.
+
+% =========================================================
+\section{Methodology}
+% =========================================================
+
+\subsection{Datasets}
+Table~\ref{tab:datasets} lists the three corpora. UCI Telemonitoring
+is the training source. Sakar and Oxford/Kaggle are evaluation-only,
+except in Table~\ref{tab:external}, where each is the source for the
+other.
+
+\begin{table}[t]
+\caption{Dataset Statistics. Oxford speakers are counted from the recording
+names.}
+\label{tab:datasets}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Corpus & $N$ & $K$ subj. & Class $0$ & Class $1$ \\
+\midrule
+UCI Telemonitoring~\cite{tsanas2010} & 5,875 & 42  & 3,341 & 2,534 \\
+Sakar (Ext1)~\cite{sakar2019}        & 756   & 252 & 192   & 564   \\
+Oxford / Kaggle (Ext2)~\cite{little2009} & 195 & 32$^{\dagger}$ & 48  & 147   \\
+\bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\rule{0pt}{2.6ex}$^{\dagger}$The recording names contain 32
+speaker codes, 24 of them with PD. The original paper~\cite{little2009} reports
+31 people, 23 with PD. We resample the 32 codes.} \\
+\end{tabular}
+\end{table}
+
+\subsection{Fixing the Leakage}
+The most consequential decision in the pipeline turned out to be the
+simplest. UCI Telemonitoring ships with both \textit{motor\_UPDRS} and
+\textit{total\_UPDRS}. We derive the binary label as
+$y\!=\!\mathbb{I}(\text{total\_UPDRS}\!\geq\!30)$. Keeping either UPDRS
+score in $X$ effectively gives the classifier the value used to make
+$y$, so we dropped both. We also dropped \textit{subject\#} and
+\textit{test\_time}, since the first is a literal identifier and the
+second is a date stamp. The remaining feature set has 18 columns:
+age, sex, and 16 acoustic descriptors (jitter, shimmer, NHR, HNR,
+RPDE, DFA, PPE, and variants).
+
+For cross-corpus experiments we use a 13-feature subset that exists
+in all three corpora: Jitter(\%), Jitter(Abs), Jitter:RAP,
+Jitter:PPQ5, Jitter:DDP, Shimmer, Shimmer(dB), Shimmer:APQ3,
+Shimmer:APQ5, Shimmer:APQ11, Shimmer:DDA, NHR, and HNR.
+
+\subsection{Models and Hyperparameters}
+Five learners and three adaptation methods are evaluated.
+Table~\ref{tab:models} lists their settings. We chose every tuned
+setting, including DANN's, by 5-fold GroupKFold on \textit{subject\#}
+inside the UCI training data, so each candidate is scored on patients it
+has not seen. No external labels were used. Row-level tuning folds put
+the same patients on both sides and reward models that memorise them.
+
+The grouped search had little to work with. No setting of any learner
+averaged an AUC above 0.5 on held-out patients (the best means run from
+0.300 to 0.498), and logistic regression and the SVM ended at the
+strongest regularisation in their grids. CORAL and CC-CORAL, a
+class-conditional variant of CORAL that we define and test here, reuse
+the SVM's settings, so they differ from the unadapted SVM only in the
+alignment step. Table~\ref{tab:rowlevel} in the Appendix repeats the
+main results with row-level tuning.
+
+Since the search says so little about which setting is best, no result
+here should rest on the setting it picked. We therefore also score every
+setting in every grid, and each library's own defaults, on both external
+corpora (Tables~\ref{tab:main} and~\ref{tab:fragility}). The defaults
+are $C\!=\!1$ for logistic regression; $C\!=\!1$,
+$\gamma\!=\!\text{scale}$ for the SVM; 100 trees of unlimited depth for
+Random Forest; 100 trees, depth 6, and learning rate 0.3 for XGBoost;
+and $\lambda\!=\!1$ with learning rate $10^{-3}$ for DANN.
+
+\begin{table}[t]
+\caption{Model Architectures and Selected Hyperparameters. Where two values
+are given, the first is for the 18-feature set and the second for the
+13-feature set.}
+\label{tab:models}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{lX}
+\toprule
+Learner & Configuration \\
+\midrule
+LogReg & $\ell_2$, $C\!=\!0.001$, max\_iter $=\!1000$ \\
+SVM (RBF) & $C\!=\!0.1$, $\gamma\!=\!0.001$, probability output \\
+Random Forest & 100 trees, max\_depth $=\!20$, min\_split $=\!5$ \\
+XGBoost & 300 trees, lr $=\!0.3$, max\_depth $=\!3$ / $7$, subsample $=\!0.8$ \\
+Stacking & RF + XGB + SVM, logistic meta-learner on patient-disjoint OOF probs \\
+CORAL~\cite{sun2016} & $C_S^{-1/2}C_T^{1/2}$ transform, reg $=\!10^{-4}$ \\
+CC-CORAL & Class-conditional CORAL, see Algorithm~\ref{alg:cccoral} \\
+DANN~\cite{ganin2016} & MLP $64\!\to\!32$, 150 epochs; Sakar: lr $=\!10^{-3}$, $\lambda$ annealed $0\!\to\!2$; Oxford: lr $=\!5\!\times\!10^{-4}$, $0\!\to\!1$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{CC-CORAL}
+CORAL aligns the global covariance of the source to the global
+covariance of the target. That works when $P(X)$ shifts uniformly
+across classes. It can fail when class-conditional structure differs
+between corpora, which is the case CC-CORAL is meant for.
+CC-CORAL fits a separate alignment per class and applies the
+class-specific transform to each source sample. Algorithm~\ref{alg:cccoral}
+shows the procedure.
+
+\begin{algorithm}[t]
+\caption{CC-CORAL: Class-Conditional Covariance Alignment}
+\label{alg:cccoral}
+\begin{algorithmic}[1]
+\REQUIRE source features $X_S$, source labels $y_S$, unlabeled target $X_T$, ridge $\lambda$
+\ENSURE adapted source features $X_S^{\mathrm{adapt}}$
+\STATE compute $C_T \leftarrow \mathrm{cov}(X_T) + \lambda I$
+\FOR{each class $c \in \{0,1\}$}
+  \STATE $X_S^{(c)} \leftarrow \{x_i \in X_S \mid y_i = c\}$
+  \STATE $C_S^{(c)} \leftarrow \mathrm{cov}(X_S^{(c)}) + \lambda I$
+  \STATE $W^{(c)} \leftarrow (C_S^{(c)})^{-1/2} \, C_T^{1/2}$
+\ENDFOR
+\FOR{each $(x_i, y_i)$ in source}
+  \STATE $x_i^{\mathrm{adapt}} \leftarrow x_i \, W^{(y_i)}$
+\ENDFOR
+\STATE train classifier $f$ on $X_S^{\mathrm{adapt}}$
+\STATE \textbf{at inference on $x_t$}: score $x_t$ directly with $f$; the
+       source is already mapped to the target covariance, so $x_t$ is not
+       transformed.
+\RETURN $f$
+\end{algorithmic}
+\end{algorithm}
+
+Fig.~\ref{fig:cc_coral_arch} illustrates the key difference between
+standard CORAL and CC-CORAL: where CORAL applies a single global
+transform, CC-CORAL fits separate alignment matrices for each class,
+preserving the class-conditional structure that global alignment
+discards.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig10_cc_coral_architecture_corrected}
+\caption{Standard CORAL vs CC-CORAL. Standard CORAL aligns
+global covariance, losing class structure. CC-CORAL fits separate
+per-class alignment transforms, preserving class-conditional
+geometry. Table~\ref{tab:adapt} gives the scores on Sakar.}
+\label{fig:cc_coral_arch}
+\end{figure}
+
+We report two variants, which differ only in $\mathrm{cov}(\cdot)$. The
+method is Algorithm~\ref{alg:cccoral}, where $\mathrm{cov}(\cdot)$ is
+the sample covariance with the mean subtracted. The \emph{uncentred
+variant} is an ablation: it replaces every covariance with the
+second-moment matrix $X^{\top}X/(n-1)$, as our first implementation did.
+CORAL is run both ways too. The two differ because features are z-scored
+with UCI training statistics: the pooled UCI means are zero, but the
+per-class UCI means and the target means are not, so the uncentred
+matrices also carry shifts in the means. All CORAL and CC-CORAL results
+follow Algorithm~\ref{alg:cccoral} unless they are labelled uncentred,
+and all are raw scores: we never invert a model whose AUC falls below
+0.5, because that would use target labels. Table~\ref{tab:centring}
+compares the two variants.
+
+The hyperparameters are minimal. We use $\lambda\!=\!10^{-4}$ as the
+ridge regulariser on every covariance, the same
+eigendecomposition-based matrix-root routine as CORAL, and no other
+knobs. The SVM pipeline z-scores its input, so the aligned source is
+standardised once more before the fit, and the target passes through the
+same scaling. These values are listed for reproducibility in
+Table~\ref{tab:cccoral_hp}.
+
+\begin{table}[t]
+\caption{CC-CORAL Algorithm Hyperparameters}
+\label{tab:cccoral_hp}
+\centering
+\footnotesize
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Ridge regulariser $\lambda$           & $10^{-4}$ \\
+Covariance                            & Sample covariance, mean subtracted \\
+Uncentred ablation                    & $X^{\top}X/(n-1)$ in place of covariance \\
+Matrix root routine                   & Symmetric eigendecomposition \\
+Source classes                        & $\{0,1\}$ (binary severity) \\
+Target labels used                    & None (unsupervised on target) \\
+Classifier on adapted source          & SVM (RBF), same as baseline \\
+Inference scheme                      & Direct scoring by $f$ (Alg.~\ref{alg:cccoral}, line 11) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Calibration and Thresholding}
+We fit isotonic regression on out-of-fold UCI predictions from
+patient-disjoint folds and apply the same monotone map to external scores without re-fitting.
+The map is non-decreasing, so it cannot improve the ranking.
+Table~\ref{tab:calibration} reports raw
+(uncorrected) probabilities, with the same 13-feature models on both
+corpora. The reference is a prevalence-only forecast that always
+predicts the positive rate $\pi$ of the evaluated corpus; its Brier
+score is $\pi(1\!-\!\pi)$. Decision thresholds are swept over
+$t\!\in\![0.10,0.90]$ in steps of $0.01$, and the F1-maximising $t^{*}$
+is reported alongside the default $t\!=\!0.5$. To avoid tuning and
+testing on the same speakers, $t^{*}$ is chosen on 30\% of the Sakar
+subjects (75) and scored on the remaining 70\% (177). This is the only
+experiment that sets anything with target labels. Every other
+thresholded metric uses $t\!=\!0.5$.
+
+\subsection{System Architecture}
+The end-to-end flow we just described is summarised in
+Fig.~\ref{fig:system_arch}. It is also the figure we keep returning to
+when something looks suspicious: if a number cannot be traced to one of
+those boxes, it does not belong in this paper.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig9_system_architecture_corrected}
+\caption{End-to-end pipeline architecture. Data from UCI (supervised)
+and external corpora (evaluation-only) flows through leakage-aware
+preprocessing, model training, and three evaluation regimes. The chain
+breaks at GroupKFold and cross-corpus evaluation.}
+\label{fig:system_arch}
+\end{figure}
+
+% =========================================================
+\section{Experimental Setup}
+% =========================================================
+
+\subsection{Three Evaluation Regimes}
+Internal performance is reported on a stratified 80/20 random split of
+UCI Telemonitoring (train $=\!4{,}700$, test $=\!1{,}175$). Patient-
+level performance uses GroupKFold with five folds and the
+\textit{subject\#} column as the grouping key; this means no patient
+appears on both sides of any fold. The hyperparameter search is repeated
+inside each training fold, again with patient-disjoint folds.
+Cross-corpus performance uses the
+13-feature shared interface, trains on the full UCI training partition,
+and evaluates on Sakar and Oxford/Kaggle without ever touching their
+labels for fitting. Table~\ref{tab:external} is the one exception: it
+trains on one external corpus and tests on the other.
+
+\subsection{Feature Sets}
+The 18-feature set is used for internal and GroupKFold experiments.
+The 13-feature set is used for cross-corpus and all domain adaptation
+experiments. We never mix them. UCI standardisation parameters
+($\mu, \sigma$) are computed on the training partition only and applied
+to all downstream data---including external data---without re-fitting.
+
+\subsection{Statistical Testing}
+Every AUC comparison that we test uses the same method, a
+subject-clustered bootstrap. We draw 1{,}000 resamples of whole
+subjects, not of rows: 252 subjects with three recordings each on Sakar,
+and 32 speakers on Oxford/Kaggle. All models are scored on the same
+resamples; one Oxford/Kaggle resample held no healthy speaker and is
+left out. We report percentile 95\% confidence intervals and two-sided
+p-values, which cannot fall below 0.002 with this many resamples. We do
+not use DeLong's test~\cite{delong1988}, because it treats recordings as
+independent. Scores are never inverted. The AUC of DANN is the mean over
+its three seeds, in the point estimate and in every resample.
+
+The main question is whether adaptation improves the learner it is
+applied to. CORAL and CC-CORAL are compared with the same SVM without
+adaptation, and DANN with a source-only network that has the same
+architecture, learning rate, epochs, and seeds. This gives three tests
+on each of two corpora, and we apply Holm's correction over all six.
+
+Two kinds of comparison are secondary, and their p-values are not
+corrected. One is the best adapted against the best unadapted model. We
+pick the two by their AUC on the full corpus, which uses the target
+labels, so we repeat the test with both models re-chosen inside every
+resample. The other is every remaining pair of models, including
+CC-CORAL against raw CORAL.
+
+\subsection{DANN Protocol}
+DANN is tuned like the other learners. We search $\lambda\!\in\!\{0.5,
+1, 2\}$ and learning rate $\in\!\{5\!\times\!10^{-4}, 10^{-3}\}$ by mean
+AUC on held-out UCI patients, separately for each external corpus
+because DANN also trains on that corpus's unlabelled features. Every run
+lasts 150 epochs, with no early stopping. The selected setting is then
+trained with seeds 42, 123, and 456 on the full UCI training partition.
+The source-only network is the same model without adaptation: the domain
+loss is switched off and only UCI rows are used, including in batch
+normalisation.
+
+\subsection{Reproducibility}
+All experiments are written in Python 3 using scikit-learn, XGBoost,
+and PyTorch. Random seeds are fixed for NumPy, the learners, and the
+DANN PyTorch state. We include a YAML configuration file with every
+hyperparameter and a script directory that regenerates the tables and
+figures.
+
+% =========================================================
+\section{Results}
+% =========================================================
+
+\subsection{Internal UCI Performance (18 Features, No Leakage)}
+After removing the leakage features, XGBoost achieves 0.909 accuracy and
+0.967 ROC-AUC---numbers that are lower than the near-perfect scores
+reported in much of the prior literature, but, as the next two
+subsections show, still inflated by speaker identity.
+Table~\ref{tab:internal} shows the full picture across learners. Its
+last row puts both UPDRS scores back in: the same pipeline then scores
+1.000, which is the leak itself.
+
+Stacking scores 0.044, far below chance. This is a result and not an
+error, and Section~\ref{sec:stacking} explains it.
+
+\begin{table}[t]
+\caption{Internal UCI Performance (18-feature set, leakage removed; last
+row: both UPDRS scores kept)}
+\label{tab:internal}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Learner & Accuracy & F1 & ROC-AUC \\
+\midrule
+Logistic Regression    & 0.586 & 0.308 & 0.609 \\
+SVM (RBF)              & 0.580 & 0.188 & 0.616 \\
+Random Forest          & 0.879 & 0.862 & 0.946 \\
+XGBoost                & 0.909 & 0.898 & 0.967 \\
+Stacking (RF+XGB+SVM)  & 0.109 & 0.019 & 0.044 \\
+\midrule
+XGBoost + UPDRS (leaky) & 1.000 & 1.000 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The XGBoost result is the headline internal number. It is also the
+last number in this paper that looks comfortably ``deployable''. As
+soon as we change the evaluation rule, everything else moves.
+
+\subsection{GroupKFold: The Main Finding}
+Enforcing patient-disjoint folds wipes out almost all of the apparent
+signal. Table~\ref{tab:groupkfold} reports the AUC of each learner
+under GroupKFold, alongside its random-split AUC. The last column is a
+permutation test: we reassign whole label sequences between patients
+1{,}000 times and refit. No learner differs from chance
+($p\!\geq\!0.22$, two-sided).
+
+\begin{table}[t]
+\caption{Patient-Disjoint GroupKFold AUC vs.\ Random-Split AUC. $p$:
+two-sided, 1{,}000 patient-level label permutations of the GroupKFold
+AUC, with each fold's tuned settings kept fixed. The XGBoost refit in
+this test scores 0.420.}
+\label{tab:groupkfold}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Learner & Random split & GroupKFold & Drop & $p$ \\
+\midrule
+Logistic Regression    & 0.609 & 0.425 & 0.184 & 0.51 \\
+SVM (RBF)              & 0.616 & 0.375 & 0.241 & 0.22 \\
+Random Forest          & 0.946 & 0.410 & 0.537 & 0.37 \\
+XGBoost                & 0.967 & 0.414 & 0.553 & 0.45 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:groupkfold} makes this gap impossible to ignore: the
+random-split bars reach 0.95--0.97 for the two tree ensembles, and no
+GroupKFold bar reaches 0.5. The $0.967 \rightarrow 0.414$ drop for
+XGBoost is 0.553 in absolute AUC. Logistic regression and the SVM, held
+back by strong regularisation, start at only 0.61--0.62 and still lose
+0.18 and 0.24.
+There is no architecture trick or regulariser sweep that would
+close a gap this size. The most honest reading is simple: the models
+are learning who the speaker is, not how sick the speaker is. UCI
+gives them roughly 140 recordings per patient, and that is plenty for
+a tree ensemble to fingerprint a voice.
+
+Table~\ref{tab:folds} breaks the GroupKFold column down by fold. The
+means hide a wide spread. XGBoost ranges from 0.243 to 0.580 and Random
+Forest from 0.130 to 0.545. Each fold tests only 8 or 9 patients, so one
+fold says little on its own, and the few folds above 0.5 are not
+evidence of a usable model.
+
+\begin{table}[t]
+\caption{GroupKFold AUC by Fold. Pos.: share of test
+recordings with $\text{total\_UPDRS}\!\geq\!30$.}
+\label{tab:folds}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Fold & Patients & Pos. & LogReg & SVM & RF & XGBoost \\
+\midrule
+1 & 8 & 0.71 & 0.442 & 0.417 & 0.440 & 0.468 \\
+2 & 9 & 0.35 & 0.283 & 0.392 & 0.424 & 0.306 \\
+3 & 8 & 0.32 & 0.431 & 0.414 & 0.508 & 0.471 \\
+4 & 8 & 0.56 & 0.531 & 0.403 & 0.545 & 0.580 \\
+5 & 9 & 0.24 & 0.438 & 0.246 & 0.130 & 0.243 \\
+\midrule
+Mean & 42 & --- & 0.425 & 0.375 & 0.410 & 0.414 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_random_vs_groupkfold}
+\caption{Random-split versus patient-disjoint AUC across four learners.
+The drop to GroupKFold is 0.54--0.55 absolute AUC for the tree ensembles
+and 0.18--0.24 for logistic regression and the SVM. We read this as
+strong evidence that ``severity classification'' on random-row splits
+of longitudinal voice corpora is, to first order, a speaker
+identification task in disguise.}
+\label{fig:groupkfold}
+\end{figure}
+
+\subsection{Stacking Inverts Models That Look Strong}
+\label{sec:stacking}
+Stacking scores 0.044 on the random split, although two of its base
+learners score 0.947 (Random Forest) and 0.967 (XGBoost) there. The
+cause is what the meta-learner is trained on: out-of-fold predictions
+for patients the base learners have not seen. On those patients Random
+Forest and XGBoost rank below chance in all five folds
+(Table~\ref{tab:stackfolds}), so the meta-learner gives every base
+learner a negative weight (Table~\ref{tab:stackmeta}). The random split
+then tests patients the base learners already know, and the negative
+weights invert exactly the models that look strong on it. Two controls
+support this reading. With row-level folds for the meta-learner, the
+same base learners stack to 0.965. With patient-disjoint folds and a
+planted label that carries over between patients, the unchanged code
+scores 0.802. When negative weights are ruled out, all three weights
+become zero and the stack predicts a constant (0.500): on held-out
+patients, no base learner earns a positive weight. The column index, the
+row order of the out-of-fold predictions, and the classes in every fold
+were checked and are correct. The 0.044 is therefore the leak of
+Table~\ref{tab:groupkfold} seen from the other side.
+
+\begin{table}[t]
+\caption{Stacking: Meta-Learner Weights and AUC on the Random Split
+(18 features). Planted label: harmonics-to-noise ratio plus noise, cut at its
+median, which carries over between patients; the stack is trained and scored
+on it.}
+\label{tab:stackmeta}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Meta-learner & RF & XGBoost & SVM & AUC \\
+\midrule
+Patient-disjoint folds (reported) & $-1.28$ & $-0.98$ & $-1.64$ & 0.044 \\
+Control: row-level folds & $3.37$ & $5.09$ & $-1.07$ & 0.965 \\
+Control: planted label & $2.28$ & $0.58$ & $2.24$ & 0.802 \\
+\midrule
+Variant: weights $\geq 0$ & $0.00$ & $0.00$ & $0.00$ & 0.500 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Direct Evidence of Speaker Identity}
+\label{sec:identity}
+The GroupKFold gap says the models fail on new patients. It does not
+say why. We therefore tested the identity explanation directly, in four
+steps.
+
+\textbf{Can the features name the speaker?} Yes. We trained classifiers
+to predict \textit{subject\#} (42 classes) from the 16 acoustic
+descriptors alone, on a random 80/20 split stratified by patient.
+XGBoost names the right patient for 60.6\% of the test recordings, and
+the right patient is among its top five guesses for 91.7\%. Chance
+level is 1/42, or 2.4\%; always guessing the most frequent patients
+gives 2.9\% and 14.0\%.
+
+\textbf{Does the speaker give away the label?} Mostly. Only 11 of the 42
+patients ever cross $\text{total\_UPDRS}\!=\!30$. The other 31, who
+contribute 74\% of the recordings, keep a single label throughout, so
+recognising the speaker is enough to answer correctly.
+
+\textbf{Is look-up enough?} Largely. A 1-nearest-neighbour rule, which
+only copies the label of the closest training recording, reaches 0.820
+AUC on the random split with the 18-feature set (XGBoost: 0.967). That
+closest recording comes from the same patient 78.8\% of the time. Age
+and sex never change within a patient, which makes the look-up easier;
+with the acoustic descriptors alone the two figures are 0.679 and
+46.5\%.
+
+\textbf{Does anything survive on new patients?} Nothing we can detect.
+Table~\ref{tab:leakage} repeats patient-disjoint five-fold
+cross-validation ten times. StratifiedGroupKFold reuses many folds
+across seeds (only 25 of the 50 are distinct), so we also drew ten
+random patient partitions, balanced by each patient's majority label.
+Both give a mean AUC between 0.38 and 0.51, and averaging the predicted
+probabilities per patient leaves every learner at 0.51 or below. A permutation test that
+reassigns whole label sequences between patients finds no learner
+significantly different from chance ($p\!\geq\!0.15$). The test has
+limited power: with 42 patients, the 95\% null range spans roughly
+0.32--0.70, so a weak effect could still go unnoticed.
+
+\begin{table}[t]
+\caption{Patient-Disjoint AUC over Ten Repeats (18 features). SGKF:
+StratifiedGroupKFold. Rand.: random patient partitions. $p$: two-sided,
+1{,}000 patient-level label permutations on the first SGKF repeat;
+stacking was not tested because of its cost.}
+\label{tab:leakage}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Per recording} & \multicolumn{2}{c}{Per patient ($n\!=\!42$)} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Learner & SGKF & Rand. & SGKF & Rand. & $p$ \\
+\midrule
+Logistic Regression & 0.480 & 0.475 & 0.454 & 0.452 & 0.52 \\
+SVM (RBF)           & 0.508 & 0.472 & 0.507 & 0.480 & 0.77 \\
+Random Forest       & 0.400 & 0.428 & 0.441 & 0.431 & 0.31 \\
+XGBoost             & 0.384 & 0.404 & 0.422 & 0.410 & 0.15 \\
+Stacking            & 0.478 & 0.485 & 0.440 & 0.464 & ---  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The runs in Table~\ref{tab:leakage} use fixed settings rather than the
+tuned values in Table~\ref{tab:models}:
+$C\!=\!1$ for logistic regression and
+the SVM, 500 trees with a minimum leaf size of 2 for Random Forest, and
+400 trees with learning rate 0.05 and depth 6 for XGBoost.
+
+\subsection{Cross-Corpus Transfer (13 Features)}
+The story does not improve when we cross corpora. Table~\ref{tab:main}
+holds the main results. Every model is trained on the UCI 13-feature
+subset only and scored on Sakar (Ext1) and Oxford/Kaggle (Ext2). We give
+each method three times: at its library defaults, over its whole grid,
+and at the setting chosen on held-out UCI patients. The first two do not
+depend on a search that found almost no signal. CORAL and CC-CORAL use
+the SVM grid. Two of its values for $\gamma$, scale and auto, coincide
+on standardised inputs, so its 16 settings hold 12 different models.
+Stacking covers every combination of the base-learner settings, with the
+meta-learner refitted for each.
+
+\begin{table*}[t]
+\caption{Main Results: Cross-Corpus AUC of Every Method (13 features).
+Default: library defaults. Median and IQR: over all $n$ settings of the grid.
+Tuned: chosen on held-out UCI patients. No setting was chosen with target
+labels. Networks: mean of three seeds. Bold: highest value on each corpus.}
+\label{tab:main}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Sakar (Ext1)} & \multicolumn{4}{c}{Oxford/Kaggle (Ext2)} \\
+\cmidrule(lr){3-6}\cmidrule(l){7-10}
+Method & $n$ & Default & Median & IQR & Tuned & Default & Median & IQR & Tuned \\
+\midrule
+\multicolumn{10}{@{}l}{\emph{Without adaptation}} \\
+LogReg & 6 & \textbf{0.724} & 0.723 & [0.714, 0.724] & 0.679 & 0.673 & 0.677 & [0.673, 0.702] & \textbf{0.765} \\
+SVM (RBF) & 16 & 0.651 & 0.678 & [0.641, 0.697] & 0.691 & 0.661 & 0.720 & [0.682, 0.723] & 0.704 \\
+Random Forest & 36 & 0.614 & 0.591 & [0.582, 0.601] & 0.597 & 0.635 & 0.649 & [0.639, 0.672] & 0.638 \\
+XGBoost & 27 & 0.531 & 0.590 & [0.572, 0.656] & 0.557 & 0.649 & 0.662 & [0.632, 0.699] & 0.615 \\
+Stacking & 15{,}552 & 0.353 & 0.322 & [0.298, 0.349] & 0.333 & 0.341 & 0.287 & [0.268, 0.312] & 0.346 \\
+Source-only network & 2 & 0.639 & 0.628 & [0.623, 0.634] & 0.639 & 0.631 & 0.654 & [0.642, 0.666] & 0.677 \\
+\midrule
+\multicolumn{10}{@{}l}{\emph{With adaptation}} \\
+CORAL & 16 & 0.593 & 0.628 & [0.557, 0.696] & 0.684 & 0.631 & 0.658 & [0.646, 0.685] & 0.648 \\
+CC-CORAL & 16 & 0.635 & 0.668 & [0.633, 0.717] & 0.717 & 0.643 & 0.637 & [0.610, 0.649] & 0.651 \\
+DANN$^{\ddagger}$ & 6 & 0.655 & 0.656 & [0.653, 0.670] & 0.657 & 0.662 & 0.667 & [0.655, 0.676] & 0.686 \\
+\bottomrule
+\multicolumn{10}{@{}p{0.97\textwidth}@{}}{\rule{0pt}{2.6ex}$^{\ddagger}$One learning rate stands out in the DANN grid on Sakar. At
+$5\!\times\!10^{-4}$ with $\lambda\!=\!0.5$, 1, and 2, DANN scores
+0.653, 0.688, and 0.674, against 0.617 for the source-only network at
+the same rate ($+0.035$, $+0.070$, and $+0.056$; uncorrected
+$p\!=\!0.13$, 0.002, and 0.004). We saw this only by looking at Sakar
+scores, so we do not count it as a gain.} \\
+\end{tabular}
+\end{table*}
+
+Three things stand out. First, the best result on Sakar needs neither
+adaptation nor tuning. Logistic regression reaches 0.724 at its library
+defaults and stays between 0.714 and 0.724 over the middle half of its
+grid. The best adapted entry is the tuned CC-CORAL at 0.717. The
+bootstrap cannot separate the two ($+0.008$, 95\% CI $[-0.017, 0.031]$,
+$p\!=\!0.59$), so the added step bought nothing we can measure. Second,
+unadapted logistic regression also has the highest AUC on Oxford/Kaggle:
+0.765 when tuned and, among defaults, 0.673. Only at the grid median is
+it behind, where the SVM leads with 0.720. Third, settings matter a
+great deal. Over its grid, the SVM alone runs from 0.546 to 0.742 on
+Sakar, a wider span than any adaptation gain in Table~\ref{tab:same}.
+Single grid settings, adapted and unadapted, do score above 0.724 (up to
+0.747, for CORAL), but finding them takes Sakar labels.
+
+With tuned settings, the order of the single learners is close to the
+reverse of Table~\ref{tab:internal}. XGBoost, the best model on the
+random split, is the weakest single learner on both corpora. Stacking
+falls below chance because its meta-learner reverses the base ranking
+(Section~\ref{sec:stacking}).
+
+Fig.~\ref{fig:roc} overlays the ROC curves for XGBoost under all three
+regimes. The internal curve hugs the upper-left corner. The GroupKFold
+curve falls below the diagonal (mean fold AUC 0.414). The Sakar curve
+stays close to it (0.557).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_roc_regimes}
+\caption{ROC curves for XGBoost across three regimes: random-split UCI
+(upper-left), patient-disjoint GroupKFold (below the diagonal), and
+cross-corpus Sakar (near the diagonal). The shape of the three curves is
+the clearest summary of what the paper is actually about.}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Calibration}
+Calibration is the next layer to inspect. Table~\ref{tab:calibration}
+scores the same 13-feature models on both corpora, so only the corpus
+changes. The Sakar-to-UCI Brier ratio runs from 1.00 to 1.24. The ratio
+hides the base rate, though. A forecast that ignores the voice and
+always predicts the positive rate scores 0.1895 on Sakar, and no model
+beats it. The same holds on Oxford/Kaggle (0.1856). Even on UCI, only
+Random Forest is clearly better than that baseline. ECE rises from
+0.01--0.17 on UCI to 0.19--0.36 on Sakar.
+
+Isotonic regression fitted on UCI does not repair this. On patients held
+out within UCI the models rank worse than chance, so the best
+non-decreasing map is almost flat and predicts roughly the UCI base rate
+for everyone. On Sakar the corrected Brier score is 0.280--0.291, still
+worse than the baseline, and ECE is 0.31--0.32.
+
+\begin{table}[t]
+\caption{Calibration of the Same 13-Feature Models on UCI and Sakar (raw
+probabilities)}
+\label{tab:calibration}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Brier} & \multicolumn{2}{c}{ECE} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Learner & UCI & Sakar & Ratio & UCI & Sakar \\
+\midrule
+LogReg          & 0.243 & 0.242 & 1.00 & 0.029 & 0.249 \\
+SVM (RBF)       & 0.245 & 0.259 & 1.06 & 0.006 & 0.273 \\
+Random Forest   & 0.209 & 0.226 & 1.08 & 0.022 & 0.193 \\
+XGBoost         & 0.244 & 0.292 & 1.20 & 0.165 & 0.264 \\
+Stacking        & 0.262 & 0.323 & 1.24 & 0.123 & 0.356 \\
+\midrule
+Prevalence only & 0.245 & 0.189 & ---  & ---   & ---   \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:calibration} shows the reliability diagrams for the SVM.
+We were hoping the post-isotonic external curve would sit close to the
+diagonal. It does not.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_calibration}
+\caption{Reliability diagrams for the SVM before (left) and after (right)
+isotonic correction, on UCI (solid) and Sakar (Ext1, dashed), with Brier
+scores in the legend. After correction the predictions collapse to
+almost one value, close to the UCI base rate, which is far from the
+Sakar rate. Calibration cannot rescue discrimination when the underlying
+ranking is this weak.}
+\label{fig:calibration}
+\end{figure}
+
+\subsection{Threshold Sensitivity}
+Where should the decision threshold sit on external data? This is the
+one experiment that uses target labels: we choose $t$ for the SVM on
+30\% of the Sakar subjects and score it on the other 70\%. The scores
+themselves do not change. F1 turns out to be a poor guide. It picks
+$t^{*}\!=\!0.42$, where F1 is 0.864 but specificity is 0.074 and
+balanced accuracy 0.537: nearly everyone is called positive. Youden's J
+picks $t\!=\!0.43$, only 0.01 higher, with F1 0.824, specificity 0.452,
+and balanced accuracy 0.641. The default $t\!=\!0.5$ gives F1 0.409 and
+balanced accuracy 0.584, because it misses 73\% of the PD recordings.
+
+Fig.~\ref{fig:threshold} shows the sweep. The implication for deployment
+is direct: with three quarters of Sakar positive, F1 rewards calling
+everyone positive, and a shift of 0.01 in $t$ moves specificity from
+0.07 to 0.45. This kind of operating-point failure is invisible if one
+reports AUC or F1 alone.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig6_threshold_holdout_svm}
+\caption{F1 as a function of decision threshold for the SVM on Sakar, on
+the 30\% tuning and 70\% evaluation subject slices. F1 is highest at
+$t\!=\!0.42$ (dashed), where almost every speaker is called positive.
+Dotted: the default $t\!=\!0.5$.}
+\label{fig:threshold}
+\end{figure}
+
+\subsection{Domain Adaptation: No Gain Survives}
+Table~\ref{tab:adapt} compares CORAL, CC-CORAL, and DANN on Sakar with
+unadapted models, all at their tuned settings. CORAL and CC-CORAL
+retrain the same SVM on adapted source data, and DANN adds a domain loss
+to the source-only network. Table~\ref{tab:same} gives the main tests on
+both corpora.
+
+\begin{table}[t]
+\caption{Domain Adaptation Performance on Sakar (13 features) at the Tuned
+Settings. Raw scores, threshold 0.5. Networks: mean of three seeds.}
+\label{tab:adapt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & Acc.\ & F1 & AUC & Sens. & Spec. & Bal.\ Acc. \\
+\midrule
+LogReg, unadapted    & 0.528 & 0.586 & 0.679 & 0.449 & 0.760 & 0.604 \\
+Source-only network  & 0.556 & 0.612 & 0.639 & 0.503 & 0.714 & 0.608 \\
+SVM, unadapted       & 0.415 & 0.393 & 0.691 & 0.254 & 0.891 & 0.572 \\
+\midrule
+CORAL                & 0.308 & 0.166 & 0.684 & 0.092 & 0.943 & 0.517 \\
+CC-CORAL             & 0.463 & 0.478 & 0.717 & 0.330 & 0.854 & 0.592 \\
+DANN                 & 0.510 & 0.547 & 0.657 & 0.402 & 0.826 & 0.614 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Ablation: uncentred variant}} \\
+CORAL                & 0.335 & 0.227 & 0.695 & 0.131 & 0.932 & 0.532 \\
+CC-CORAL             & 0.455 & 0.465 & 0.707 & 0.317 & 0.859 & 0.588 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Main Tests: Each Adapted Method vs.\ the Same Learner Without
+Adaptation (Base). Base: SVM for CORAL and CC-CORAL, source-only network
+for DANN. CI and $p$: subject-clustered bootstrap. $p_{H}$: Holm correction
+over the six tests.}
+\label{tab:same}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Corpus & Method & AUC & Base & $\Delta$ & 95\% CI & $p$ & $p_{H}$ \\
+\midrule
+Sakar & CC-CORAL & 0.717 & 0.691 & $+0.026$ & $[0.006,0.048]$ & 0.014 & 0.084 \\
+Sakar & CORAL & 0.684 & 0.691 & $-0.006$ & $[-0.026,0.013]$ & 0.51 & 1.00 \\
+Sakar & DANN & 0.657 & 0.639 & $+0.018$ & $[-0.029,0.064]$ & 0.47 & 1.00 \\
+\midrule
+Oxford & CC-CORAL & 0.651 & 0.704 & $-0.053$ & $[-0.130,0.029]$ & 0.21 & 0.86 \\
+Oxford & CORAL & 0.648 & 0.704 & $-0.055$ & $[-0.128,0.012]$ & 0.10 & 0.50 \\
+Oxford & DANN & 0.686 & 0.677 & $+0.008$ & $[-0.030,0.054]$ & 0.77 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Secondary Test: Best Adapted vs.\ Best Unadapted Model (AUC in
+parentheses). CI and $p$: subject-clustered bootstrap.}
+\label{tab:lead}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Corpus & Adapted & Unadapted & $\Delta$AUC & 95\% CI & $p$ \\
+\midrule
+Sakar & CC-CORAL (0.717) & SVM (0.691) & $+0.026$ & $[0.006,0.048]$ & 0.014 \\
+Oxford & DANN (0.686) & LogReg (0.765) & $-0.080$ & $[-0.228,0.069]$ & 0.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Main tests.} None of the six adapted models beats its own
+unadapted learner after correction. CC-CORAL on Sakar comes closest. It
+raises the AUC of the SVM from 0.691 to 0.717, a gain of $+0.026$ with
+an uncorrected p-value of 0.014 and a Holm-corrected one of 0.084. No
+other test comes close ($p\!\geq\!0.10$ before correction). CORAL does
+not improve on the SVM ($-0.006$ on Sakar, $-0.055$ on Oxford/Kaggle),
+and CC-CORAL lowers the point estimate on Oxford/Kaggle ($-0.053$). At
+the default threshold on Sakar, CC-CORAL finds more PD recordings than
+the SVM (sensitivity 0.330 vs.\ 0.254) at the cost of some specificity
+(0.854 vs.\ 0.891). Both still miss most of them.
+
+\textbf{DANN.} DANN differs little from the same network trained on UCI
+alone: $+0.018$ on Sakar ($p\!=\!0.47$) and $+0.008$ on Oxford/Kaggle
+($p\!=\!0.77$). On Sakar it averages 0.657, below both logistic
+regression and the SVM, and its result depends on the seed: the three
+runs score 0.600, 0.666, and 0.705. That spread of 0.105 is larger than
+any adaptation gain in Table~\ref{tab:same}. The note under
+Table~\ref{tab:main} covers single DANN settings.
+
+\textbf{Best against best.} In this secondary test
+(Table~\ref{tab:lead}) the Sakar pair is again CC-CORAL and the SVM,
+both at tuned settings. On Oxford/Kaggle the best adapted model, DANN
+(0.686), falls short of logistic regression (0.765) by 0.080
+($p\!=\!0.30$). With only 32 speakers, the interval $[-0.228, 0.069]$
+leaves room for a real difference in either direction. Re-choosing both
+models in every resample gives the same reading ($p\!=\!0.012$ on Sakar,
+$p\!=\!0.31$ on Oxford/Kaggle).
+
+\textbf{CC-CORAL against CORAL.} CC-CORAL is ahead by $+0.032$ on Sakar
+($p\!=\!0.016$, uncorrected) and level on Oxford/Kaggle ($+0.002$,
+$p\!=\!0.92$).
+
+\subsection{How Fragile Is the Sakar Gain?}
+Of the six main tests, only the gain of CC-CORAL on Sakar passes before
+correction, so Table~\ref{tab:fragility} repeats it, and the AUCs around
+it, under other reasonable choices. It does not hold. With library
+defaults, CC-CORAL scores 0.635 and the SVM 0.651, a difference of
+$-0.015$ ($p\!=\!0.68$). At the grid median the two score 0.668 and
+0.678 ($-0.009$, $p\!=\!0.86$). Setting by setting, CC-CORAL is ahead in
+10 of 16 grid points on Sakar and in 0 of 16 on Oxford/Kaggle. Uncentred
+second moments shrink the tuned gain to $+0.016$ ($p\!=\!0.064$).
+
+Row-level tuning gives a larger gain over the SVM ($+0.076$,
+$p\!=\!0.026$), but only because it leaves the SVM at 0.546. The
+comparison across learners then reverses: an unadapted logistic
+regression scores 0.724, above every adapted model. It holds that level
+at its library defaults (0.724) and at its grid median (0.723). On
+Oxford/Kaggle, CC-CORAL is below the SVM in every column.
+
+The other two methods do no better at these settings. CORAL is below the
+SVM at library defaults ($-0.058$ on Sakar, $-0.030$ on Oxford/Kaggle)
+and at the grid median ($-0.050$ and $-0.062$). DANN is ahead of its
+source-only network each time, but by at most 0.031, and none of these
+differences can be told from zero ($p\!\geq\!0.14$). We therefore do not
+claim that any of the three methods improves transfer.
+
+\begin{table*}[t]
+\caption{Fragility of the Main Claims. Each column changes one choice and
+keeps the rest of the protocol. Gains: AUC of CC-CORAL minus AUC of the SVM
+with the same settings, with the uncorrected subject-clustered bootstrap
+$p$ in parentheses. Grid median: median AUC of each model over the 16 SVM or
+six logistic regression settings; the gain is the difference of the medians.
+Logistic regression uses no covariance.}
+\label{tab:fragility}
+\centering
+\footnotesize
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Source of the settings (centred covariance)} & Uncentred \\
+\cmidrule(lr){3-6}\cmidrule(l){7-7}
+Claim & Corpus & Row-level tuning & Grouped tuning (primary) & Library defaults & Grid median & Grouped tuning \\
+\midrule
+CC-CORAL gain & Sakar & $+0.076$ (0.026) & $+0.026$ (0.014) & $-0.015$ (0.68) & $-0.009$ (0.86) & $+0.016$ (0.064) \\
+CC-CORAL gain & Oxford & $-0.101$ (0.37) & $-0.053$ (0.21) & $-0.017$ (0.83) & $-0.083$ (0.37) & $-0.032$ (0.35) \\
+\midrule
+CORAL AUC & Sakar & 0.432 & 0.684 & 0.593 & 0.628 & 0.695 \\
+CORAL AUC & Oxford & 0.638 & 0.648 & 0.631 & 0.658 & 0.652 \\
+\midrule
+LogReg AUC & Sakar & 0.724 & 0.679 & 0.724 & 0.723 & --- \\
+LogReg AUC & Oxford & 0.673 & 0.765 & 0.673 & 0.677 & --- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Transfer Between the External Corpora}
+UCI may simply be the wrong source: it labels severity, while Sakar and
+Oxford/Kaggle label PD against healthy. We therefore trained on each
+external corpus and tested on the other, with unadapted logistic
+regression and the SVM at library defaults (Table~\ref{tab:external}).
+Matching the task gives no gain that we can detect. Trained on
+Oxford/Kaggle, logistic regression scores 0.706 on Sakar, against 0.724
+from UCI ($-0.019$, $p\!=\!0.44$). Trained on Sakar, it scores 0.780 on
+Oxford/Kaggle, against 0.673 from UCI ($+0.106$, $p\!=\!0.072$). The SVM
+barely moves on Sakar ($-0.008$) and falls to 0.495, chance level, from
+Sakar to Oxford/Kaggle ($-0.166$, $p\!=\!0.20$). None of the four
+differences is significant, even before correction. The intervals on
+Oxford/Kaggle are wide, so a real benefit of the Sakar source there
+remains possible. Logistic regression at its defaults is again the
+steady choice, at 0.673 to 0.780 in all four directions.
+
+\begin{table}[t]
+\caption{Transfer Between the External Corpora vs.\ Transfer from UCI.
+Unadapted models at library defaults, 13 features, standardised with the
+source. Sources: UCI, 4{,}700 recordings of 42 patients; Oxford, 195 of 32
+speakers; Sakar, 756 of 252. Brackets: 95\% CI. CI and $p$: speakers of the
+target resampled. Holm: over the four differences.}
+\label{tab:external}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{LogReg} & \multicolumn{2}{c}{SVM (RBF)} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Source $\to$ target & AUC & 95\% CI & AUC & 95\% CI \\
+\midrule
+UCI $\to$ Sakar & 0.724 & $[0.654, 0.791]$ & 0.651 & $[0.585, 0.712]$ \\
+Oxford $\to$ Sakar & 0.706 & $[0.641, 0.770]$ & 0.643 & $[0.573, 0.709]$ \\
+Difference & $-0.019$ & $[-0.068, 0.031]$ & $-0.008$ & $[-0.069, 0.053]$ \\
+$p$ (Holm $p$) & \multicolumn{2}{c}{0.44 (0.88)} & \multicolumn{2}{c}{0.83 (0.88)} \\
+\midrule
+UCI $\to$ Oxford & 0.673 & $[0.474, 0.848]$ & 0.661 & $[0.459, 0.853]$ \\
+Sakar $\to$ Oxford & 0.780 & $[0.613, 0.931]$ & 0.495 & $[0.337, 0.649]$ \\
+Difference & $+0.106$ & $[-0.009, 0.250]$ & $-0.166$ & $[-0.399, 0.094]$ \\
+$p$ (Holm $p$) & \multicolumn{2}{c}{0.072 (0.29)} & \multicolumn{2}{c}{0.20 (0.61)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Statistical Significance}
+Point estimates without uncertainty are not useful for a paper that is
+arguing for a methodological correction. Table~\ref{tab:same} holds the
+main tests. Table~\ref{tab:stats} adds the other pairs among logistic
+regression, the SVM, CORAL, CC-CORAL, and DANN on both corpora. These
+are secondary and exploratory.
+
+\begin{table*}[t]
+\caption{Secondary AUC Comparisons on Sakar and Oxford/Kaggle at
+the Tuned Settings. CI and $p$:
+subject-clustered bootstrap, 1{,}000 resamples; $p\!=\!0.002$ is the
+smallest possible value. Not corrected for multiple comparisons.}
+\label{tab:stats}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Sakar (252 subjects)} & \multicolumn{3}{c}{Oxford/Kaggle (32 speakers)} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Comparison & $\Delta$AUC & 95\% CI & $p$ & $\Delta$AUC & 95\% CI & $p$ \\
+\midrule
+CC-CORAL vs.\ CORAL & $+0.032$ & $[0.008, 0.059]$ & 0.016 & $+0.002$ & $[-0.067, 0.070]$ & 0.92 \\
+CC-CORAL vs.\ LogReg & $+0.038$ & $[0.013, 0.060]$ & 0.008 & $-0.115$ & $[-0.288, 0.083]$ & 0.20 \\
+CC-CORAL vs.\ DANN & $+0.060$ & $[0.001, 0.119]$ & 0.052 & $-0.035$ & $[-0.197, 0.127]$ & 0.67 \\
+CORAL vs.\ LogReg & $+0.006$ & $[-0.023, 0.033]$ & 0.70 & $-0.117$ & $[-0.298, 0.069]$ & 0.21 \\
+DANN vs.\ SVM & $-0.034$ & $[-0.099, 0.033]$ & 0.30 & $-0.018$ & $[-0.157, 0.137]$ & 0.82 \\
+DANN vs.\ LogReg & $-0.022$ & $[-0.090, 0.047]$ & 0.50 & $-0.080$ & $[-0.228, 0.069]$ & 0.30 \\
+DANN vs.\ CORAL & $-0.028$ & $[-0.088, 0.032]$ & 0.36 & $+0.037$ & $[-0.126, 0.213]$ & 0.67 \\
+SVM vs.\ LogReg & $+0.012$ & $[-0.002, 0.025]$ & 0.10 & $-0.062$ & $[-0.206, 0.084]$ & 0.39 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Before any correction, CC-CORAL scores above CORAL ($p\!=\!0.016$) and
+the tuned logistic regression ($p\!=\!0.008$) on Sakar, and its lead
+over DANN is borderline ($p\!=\!0.052$). No other pair on Sakar
+($p\!\geq\!0.10$) and no pair on Oxford/Kaggle ($p\!\geq\!0.20$) can be
+told apart. None of these methods is ready for clinical deployment.
+
+The choice of test family matters for the Sakar result. Over the six
+main tests its corrected p-value is 0.084. Counted as a
+best-against-best test, with one comparison per corpus, it would be
+0.028. Both use the same two models, so the second reading adds no
+evidence, and we rely on the first.
+
+\subsection{Feature-Level Shift}
+Fig.~\ref{fig:kde} makes the shift visible. The KDE plot of
+\textit{Jitter(\%)} shows a UCI mean of $0.00615$ and a Sakar mean of
+$0.00232$---more than a factor of two apart. HNR shifts from a UCI
+mean of $21.68$ to a Sakar mean of $18.86$. KS tests are significant
+for every one of the 13 shared features. A complementary PCA analysis
+(not shown) confirmed that the two cohorts occupy partially separated
+regions of the 13-feature space, with overlapping but distinctly
+shifted centroids; a UCI-trained decision boundary cuts across regions
+of mixed class composition on Sakar.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_kde_uci_vs_sakar}
+\caption{Kernel density estimates of \textit{Jitter(\%)} and HNR on
+UCI (training) versus Sakar (target). Even features with identical
+names carry different marginals across corpora.}
+\label{fig:kde}
+\end{figure}
+
+% =========================================================
+\section{Discussion}
+% =========================================================
+
+\subsection{Why Patient-Disjoint AUC Collapses}
+The blunt answer: because random-split AUC was measuring the wrong
+thing. UCI Telemonitoring contains roughly 140 recordings per patient.
+A tree ensemble with a few hundred trees has more than enough capacity
+to memorise the per-speaker distribution of jitter, shimmer, and
+fundamental frequency. Under a random split, the test set contains
+near-twin recordings of the training set. Under GroupKFold, those
+twins are gone. The drop from 0.967 to 0.414 is, we think, a textbook
+case of subject-identity leakage masquerading as severity prediction.
+
+A natural question is whether the GroupKFold AUC of $0.37$--$0.43$ is
+\textit{itself} a problem with our features rather than a true ceiling.
+Possibly. But logistic regression reaches a higher AUC on Sakar (0.72 at
+library defaults) and Oxford (0.77 after tuning). The features
+do contain some transferable information. It just is not the
+speaker-specific signal that random-split UCI rewards.
+
+\subsection{Severity is Not Detection}
+A second factor in cross-corpus transfer is that we are crossing a
+task boundary. UCI labels code severity (high vs.\ low UPDRS within a
+PD population). Sakar and Oxford label \emph{whether the speaker has
+PD at all}. The acoustic correlates of being mildly affected within
+a PD cohort are not the same as the acoustic correlates of being
+healthy versus mildly affected. We did not align label semantics
+between corpora because doing so would require domain knowledge we
+do not have. We mention it here because any reader who treats Sakar
+transfer as a fair test of severity classification is being charitable
+to us.
+
+\subsection{What Adaptation Added}
+Nothing that survived our checks. The case for a class-conditional
+method is easy to make: global alignment averages over the class
+structure of the source, and alignment per class can keep it. Our
+primary protocol even seems to agree on Sakar, where CC-CORAL improves
+on its SVM and CORAL does not. But that gain fails the Holm correction,
+turns negative at library defaults and at the grid median
+(Table~\ref{tab:fragility}), and ends below a logistic regression that
+uses neither adaptation nor tuning (Table~\ref{tab:main}). CORAL and
+DANN show no detectable gain on either corpus in the main tests. On
+Oxford/Kaggle, both alignment methods fall below the unadapted SVM in
+the point estimate, and with 32 speakers we cannot say whether that is a
+property of the corpus.
+
+A plausible reason lies in the source. All three methods bring the
+feature distributions of the two corpora together, and none of them can
+add a signal that the source labels do not carry. Our UCI models rank
+held-out UCI patients no better than chance, so there may be little to
+align. We did not test this explanation directly. A single tuned
+comparison would have told a different story, with $p\!=\!0.014$ and no
+sign of trouble. An adapted model needs its own unadapted learner next
+to it, at more than one setting.
+
+\subsection{DANN Stability}
+Our earlier draft of this paper contained a strong claim about DANN
+collapsing to a degenerate majority-class predictor. With tuned settings
+and three seeds we do not see that. On Sakar, F1 is 0.507, 0.492, and
+0.643 across seeds, and specificity never drops below 0.79. What we do
+see is variance between seeds: AUC runs from 0.600 to 0.705 on Sakar and
+from 0.644 to 0.708 on Oxford/Kaggle. A single DANN run is not enough to
+rank it against the other methods, or against its own source-only
+network.
+
+\subsection{Calibration is a Symptom, Not a Cure}
+Isotonic regression fits a non-decreasing map, so it cannot improve the
+ranking of the scores. When the ranking is weak, no such map can turn
+them into a calibrated, useful classifier. The Sakar results are
+consistent with this: no model beats a prevalence-only forecast, before
+or after correction, and ECE is still 0.31--0.32 after it. The
+underlying ranking is what is broken.
+
+\subsection{Clinical Implications}
+A model with Ext1 AUC in the 0.53--0.72 range (stacking is lower still)
+and an F1-optimal threshold that calls almost everyone positive is not a
+clinical decision tool. It is a research artefact. We see two paths forward. Either the field
+collects multi-site harmonised data and re-runs everything with
+patient-disjoint, cross-site protocols, or it accepts that
+voice-only PD severity classification is currently a screening
+hint rather than a diagnosis.
+
+% =========================================================
+\section{Deployment Guidelines}
+% =========================================================
+
+We list the implications of our findings as a small set of rules. Each
+rule is tied to a specific result in this paper.
+
+\begin{enumerate}[label=\textbf{G\arabic*.}, leftmargin=*]
+  \item \textbf{Patient-disjoint evaluation is mandatory.} Random
+  splits on longitudinal voice corpora overstate performance by
+  0.18--0.55 absolute AUC in our experiments. GroupKFold is the cheapest
+  fix and should be the default, for hyperparameter tuning as well as
+  for testing.
+  \item \textbf{Remove leakage features explicitly.} If the binary
+  label is derived from a column that remains in $X$, the model is
+  reading the answer. We dropped \textit{motor\_UPDRS} and
+  \textit{total\_UPDRS} for this reason.
+  \item \textbf{Validate on at least one external corpus.} Internal
+  AUC, no matter how high, does not bound external AUC. Calibration
+  and threshold stability also need to be checked on the external
+  set.
+  \item \textbf{Test an adapted model against its own unadapted
+  learner.} Do it at library defaults and over the grid as well as at the
+  tuned setting. The one gain here that passed an uncorrected test was gone
+  at both.
+  \item \textbf{Report calibration alongside discrimination.}
+  Probability estimates that look reasonable internally can drift
+  badly under shift: ECE rose for every model, from 0.01--0.17 on UCI to
+  0.19--0.36 on Sakar.
+  \item \textbf{Tune the decision threshold on target data.} A 0.5
+  default is not a clinical decision; it is a software default. Do not
+  tune on F1 alone: on Sakar that selects a rule that calls almost
+  everyone positive.
+  \item \textbf{Use class-sensitive metrics.} Accuracy hides
+  majority-class behaviour. We recommend F1, balanced accuracy,
+  PR-AUC, and sensitivity-specificity pairs.
+  \item \textbf{Treat post-hoc explanations as audit, not proof.}
+  SHAP attributions are conditional on the fitted model and the
+  training distribution. They are not deployment validators.
+\end{enumerate}
+
+% =========================================================
+\section{Limitations}
+% =========================================================
+
+\begin{enumerate}[label=(\arabic*), leftmargin=*]
+  \item \textbf{Two external corpora.} Sakar and Oxford are useful but
+  small (756 recordings from 252 subjects and 195 from 32 speakers).
+  Oxford has only 8 healthy speakers, so its intervals are wide. A third
+  or fourth corpus would strengthen the cross-corpus claims.
+  \item \textbf{Weak tuning signal.} On held-out UCI patients no setting
+    averaged an AUC above 0.5, so the search had little basis for its
+    choices. Library defaults and grid medians avoid the search, but the
+    grids themselves are a choice of ours. The best result on Sakar was
+    also identified after the fact, among all entries of
+    Table~\ref{tab:main}.
+  \item \textbf{Transductive adaptation.} CORAL, CC-CORAL, and DANN read
+  the unlabelled features of the same external recordings on which they
+  are then scored. A deployed system would have to adapt on recordings
+  collected earlier.
+  \item \textbf{Task mismatch.} UCI labels code severity; Sakar
+  and Oxford code PD vs.\ healthy. We did not harmonise the
+  label semantics. This is a real limitation of our transfer
+  experiments and we do not paper over it.
+  \item \textbf{Hand-crafted features only.} We did not evaluate
+  raw-audio encoders (wav2vec-style) because the external corpora
+  do not all distribute raw waveforms. Whether deep audio
+  representations transfer better is an open question.
+  \item \textbf{CC-CORAL inference ignores class.}
+  Algorithm~\ref{alg:cccoral} adapts only the source. Target samples
+  are scored directly, without a class-specific transform. We did not
+  test a class-aware inference rule.
+  \item \textbf{Binary labels.} We use a single $\text{total\_UPDRS}
+  \!\geq\!30$ binarisation. Multi-class or continuous regression
+  formulations are likely to show a different shift profile.
+\end{enumerate}
+
+% =========================================================
+\section{Future Work}
+% =========================================================
+
+\textbf{Multi-site harmonised data.} The cleanest fix to almost
+everything in this paper is a coordinated, multi-site PD voice
+collection with pre-registered acquisition protocols and harmonised
+severity labels. Until that exists, no amount of post-hoc method
+work will close the cross-corpus gap.
+
+\textbf{Class-conditional methods, tested harder.} CC-CORAL is the
+simplest class-conditional method, and its one gain did not survive our
+checks. A class-conditional DANN, MMD, or importance weighting may do
+better. Each should be tested against its own unadapted learner, at
+default settings as well as tuned ones.
+
+\textbf{Selective prediction and abstention.} A model that says
+``I do not know'' on out-of-support inputs is far more useful in
+clinic than a model that emits a confident 0.51 probability.
+Conformal prediction is the natural framework; making it stable
+under shift is the hard part.
+
+\textbf{Self-supervised audio encoders.} If raw-audio encoders
+transfer the way images do under contrastive pretraining, the
+cross-corpus story might look different. We did not have the GPUs
+to test this fairly.
+
+\textbf{Subject-level features.} If subject-identity leakage is the
+problem, maybe the answer is to embrace it: model speakers as
+hierarchical groups with patient-level random effects rather than
+treating each recording as independent.
+
+% =========================================================
+\section{Conclusion}
+% =========================================================
+
+Does domain adaptation help a PD voice model on a corpus it was not
+trained on? We found no gain that survives. CC-CORAL on Sakar came
+closest, moving its SVM from 0.691 to 0.717 AUC ($p\!=\!0.014$). That
+gain misses significance after a Holm correction over six tests
+($p\!=\!0.084$) and becomes a loss at library defaults ($-0.015$) and at
+the grid median ($-0.009$). Our best AUC on Sakar, 0.724, came from
+logistic regression at its library defaults. On Oxford/Kaggle, no
+adapted model matched the tuned logistic regression without adaptation
+(0.686 against 0.765, $p\!=\!0.30$).
+
+The internal benchmark misleads in the same way. With recordings split
+at random, XGBoost reached 0.967. With patients kept apart, in tuning
+and in testing, it reached 0.414 and no learner could be told from
+chance. The voice features identify the speaker in 60.6\% of held-out
+recordings, about 25 times the chance level, which fits the view that
+the random-split scores come from recognising speakers. Stacking shows
+the other side of this: a meta-learner trained on held-out patients
+scored 0.044 on the random split, because it had learned negative
+weights for the models that this split rewards. Probabilities and
+thresholds carried over no better: a constant forecast beat every
+unadapted UCI-trained model on Brier score, and the F1-optimal SVM
+threshold called nearly all Sakar speakers positive.
+
+For future PD voice studies we suggest three defaults: keep patients
+disjoint in every split, including the folds used for tuning; test on
+more than one external corpus, because one alone can mislead; and
+publish the unadapted version of the same learner, with its uncertainty
+and at default as well as tuned settings, next to any adapted model.
+
+% =========================================================
+\appendix[Robustness Checks]
+% =========================================================
+\subsection{Row-Level Tuning}
+Table~\ref{tab:rowlevel} compares the primary protocol with row-level
+tuning, where stratified folds put recordings of the same patient on
+both sides. The GroupKFold evaluation keeps patients apart in both
+cases; only the tuning differs. Row-level tuning picks weaker
+regularisation, which raises the random-split AUC of the SVM from 0.616
+to 0.896 and lowers its Sakar AUC from 0.691 to 0.546. CORAL then ranks
+Sakar speakers worse than chance (0.432), and we report that value as it
+is. The best-against-best test finds no gain from adaptation on either
+corpus under row-level tuning: on Sakar, DANN (0.688) against logistic regression
+(0.724), $-0.037$, 95\% CI $[-0.090, 0.015]$, $p\!=\!0.20$; on
+Oxford/Kaggle, DANN (0.686) against the SVM (0.722), $-0.037$, $[-0.209,
+0.113]$, $p\!=\!0.62$. CC-CORAL still improves on its own SVM on Sakar
+($+0.076$, $p\!=\!0.026$).
+
+\begin{table*}[!t]
+\caption{Sensitivity: AUC with Row-Level and Patient-Grouped (Primary)
+Hyperparameter Tuning. Raw scores. The row-level DANN uses the fixed
+settings $\lambda\!=\!1$, lr $=\!5\!\times\!10^{-4}$.}
+\label{tab:rowlevel}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{UCI random split} & \multicolumn{2}{c}{UCI GroupKFold} & \multicolumn{2}{c}{Sakar} & \multicolumn{2}{c}{Oxford/Kaggle} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Learner & Row & Patient & Row & Patient & Row & Patient & Row & Patient \\
+\midrule
+LogReg & 0.640 & 0.609 & 0.377 & 0.425 & 0.724 & 0.679 & 0.673 & 0.765 \\
+SVM (RBF) & 0.896 & 0.616 & 0.401 & 0.375 & 0.546 & 0.691 & 0.722 & 0.704 \\
+Random Forest & 0.949 & 0.946 & 0.429 & 0.410 & 0.572 & 0.597 & 0.647 & 0.638 \\
+XGBoost & 0.972 & 0.967 & 0.478 & 0.414 & 0.582 & 0.557 & 0.599 & 0.615 \\
+Stacking & 0.970 & 0.044 & --- & --- & 0.579 & 0.333 & 0.653 & 0.346 \\
+\midrule
+CORAL & --- & --- & --- & --- & 0.432 & 0.684 & 0.638 & 0.648 \\
+CC-CORAL & --- & --- & --- & --- & 0.622 & 0.717 & 0.621 & 0.651 \\
+DANN & --- & --- & --- & --- & 0.688 & 0.657 & 0.686 & 0.686 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Covariance Definition}
+Table~\ref{tab:centring} compares the two covariance definitions at the
+settings of the primary protocol. At the median of the grid, the
+uncentred CC-CORAL differs from the SVM by $+0.006$ on Sakar
+($p\!=\!0.59$) and $-0.078$ on Oxford/Kaggle ($p\!=\!0.36$). Under
+row-level tuning, where the SVM drops to 0.546, it gains $+0.131$ on
+Sakar ($p\!=\!0.002$, uncorrected), but at 0.677 it still trails
+logistic regression (0.724).
+
+\begin{table}[!htbp]
+\caption{Ablation: CORAL and CC-CORAL AUC by Covariance Definition, and
+the Difference of CC-CORAL to the Unadapted SVM and to CORAL. $p$:
+subject-clustered bootstrap.}
+\label{tab:centring}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{AUC} & \multicolumn{2}{c}{vs.\ SVM} & \multicolumn{2}{c}{vs.\ CORAL} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Corpus & Covariance & CORAL & CC-CORAL & $\Delta$ & $p$ & $\Delta$ & $p$ \\
+\midrule
+Sakar & Alg.~1 & 0.684 & 0.717 & $+0.026$ & 0.014 & $+0.032$ & 0.016 \\
+Sakar & Uncentred & 0.695 & 0.707 & $+0.016$ & 0.064 & $+0.012$ & 0.046 \\
+\midrule
+Oxford & Alg.~1 & 0.648 & 0.651 & $-0.053$ & 0.21 & $+0.002$ & 0.92 \\
+Oxford & Uncentred & 0.652 & 0.672 & $-0.032$ & 0.35 & $+0.020$ & 0.56 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Stacking by Fold}
+Table~\ref{tab:stackfolds} gives the AUC of the base learners on each of
+the five patient-disjoint folds that train the meta-learner of
+Section~\ref{sec:stacking}. The result does not hinge on the tuned base
+settings. Over all 15{,}552 combinations of base settings, the median
+AUC of the stack on the random split is 0.050 and the highest is 0.384.
+For patients outside all of its training data, the stack averages 0.457
+over five outer folds.
+
+\begin{table}[!htbp]
+\caption{Stacking: AUC of the Base Learners on the Held-Out Patients That
+Train the Meta-Learner (18 features). Class 0/1: recordings per class in the
+held-out part.}
+\label{tab:stackfolds}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Fold & Class 0 & Class 1 & RF & XGBoost & SVM \\
+\midrule
+1 & 609 & 304 & 0.449 & 0.462 & 0.543 \\
+2 & 225 & 687 & 0.278 & 0.356 & 0.277 \\
+3 & 665 & 318 & 0.225 & 0.193 & 0.467 \\
+4 & 594 & 318 & 0.364 & 0.357 & 0.434 \\
+5 & 580 & 400 & 0.249 & 0.258 & 0.529 \\
+\midrule
+Pooled & 2673 & 2027 & 0.329 & 0.350 & 0.384 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =========================================================
+\FloatBarrier
+\section*{Acknowledgment}
+% =========================================================
+I thank my supervisor, Prof.\ Deepak Mane, for many hours of careful
+feedback and for pushing back hard on our first set of results. I
+also thank the UCI Machine Learning Repository, A.\ Tsanas and
+colleagues for the Telemonitoring corpus, C.\ O.\ Sakar and colleagues
+for the Sakar speech corpus, and the maintainers of scikit-learn,
+XGBoost, and PyTorch. Claude Code (Anthropic) and Cursor were used to
+implement and run the analysis pipeline (all code is in the released
+repository) and to draft and revise text in the Abstract, Introduction,
+Related Work, Methods, Experimental Setup, Results, Discussion,
+Deployment Guidelines, Limitations, Future Work, Conclusion, and
+Appendix. The author directed all
+experiments, reviewed every generated passage, and verified all
+reported numbers against the released code and result files, and takes
+full responsibility for the content.
+
+% =========================================================
+\begin{thebibliography}{99}
+
+\bibitem{little2009}
+M.~A.~Little, P.~E.~McSharry, E.~J.~Hunter, J.~Spielman, and L.~O.~Ramig,
+``Suitability of dysphonia measurements for telemonitoring of Parkinson's disease,''
+\emph{IEEE Trans.\ Biomed.\ Eng.}, vol.~56, no.~4, pp.~1015--1022, Apr.\ 2009.
+
+\bibitem{tsanas2010}
+A.~Tsanas, M.~A.~Little, P.~E.~McSharry, and L.~O.~Ramig,
+``Accurate telemonitoring of Parkinson's disease progression by noninvasive speech tests,''
+\emph{IEEE Trans.\ Biomed.\ Eng.}, vol.~57, no.~4, pp.~884--893, Apr.\ 2010.
+
+\bibitem{tsanas2012}
+A.~Tsanas, M.~A.~Little, P.~E.~McSharry, J.~Spielman, and L.~O.~Ramig,
+``Novel speech signal processing algorithms for high-accuracy classification of Parkinson's disease,''
+\emph{IEEE Trans.\ Biomed.\ Eng.}, vol.~59, no.~5, pp.~1264--1271, May 2012.
+
+\bibitem{tsanas2011}
+A.~Tsanas, ``Nonlinear speech analysis algorithms mapped to a standard metric achieve clinically useful quantification of average Parkinson's disease symptom severity,''
+\emph{J.\ R.\ Soc.\ Interface}, vol.~8, no.~59, pp.~842--855, Jun.\ 2011.
+
+\bibitem{breiman2001}
+L.~Breiman, ``Random forests,'' \emph{Mach.\ Learn.}, vol.~45, no.~1, pp.~5--32, Oct.\ 2001.
+
+\bibitem{chen2016}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,''
+in \emph{Proc.\ 22nd ACM SIGKDD Int.\ Conf.\ Knowl.\ Discov.\ Data Min.}, 2016, pp.~785--794.
+
+\bibitem{lundberg2017}
+S.~M.~Lundberg and S.-I.~Lee,
+``A unified approach to interpreting model predictions,''
+in \emph{Adv.\ Neural Inf.\ Process.\ Syst.}, 2017, pp.~4765--4774.
+
+\bibitem{cortes1995}
+C.~Cortes and V.~Vapnik, ``Support-vector networks,''
+\emph{Mach.\ Learn.}, vol.~20, no.~3, pp.~273--297, Sep.\ 1995.
+
+\bibitem{delong1988}
+E.~R.~DeLong, D.~M.~DeLong, and D.~L.~Clarke-Pearson,
+``Comparing the areas under two or more correlated receiver operating characteristic curves: A nonparametric approach,''
+\emph{Biometrics}, vol.~44, no.~3, pp.~837--845, Sep.\ 1988.
+
+\bibitem{fawcett2006}
+T.~Fawcett, ``An introduction to ROC analysis,''
+\emph{Pattern Recognit.\ Lett.}, vol.~27, no.~8, pp.~861--874, Jun.\ 2006.
+
+\bibitem{quinonero2009}
+J.~Qui\~{n}onero-Candela, M.~Sugiyama, A.~Schwaighofer, and N.~D.~Lawrence,
+\emph{Dataset Shift in Machine Learning}. Cambridge, MA, USA: MIT Press, 2009.
+
+\bibitem{ben2010}
+S.~Ben-David, J.~Blitzer, K.~Crammer, A.~Kulesza, F.~Pereira, and J.~W.~Vaughan,
+``A theory of learning from different domains,''
+\emph{Mach.\ Learn.}, vol.~79, no.~1--2, pp.~151--175, May 2010.
+
+\bibitem{niculescu2005}
+A.~Niculescu-Mizil and R.~Caruana,
+``Predicting good probabilities with supervised learning,''
+in \emph{Proc.\ 22nd Int.\ Conf.\ Mach.\ Learn.}, 2005, pp.~625--632.
+
+\bibitem{zadrozny2002}
+B.~Zadrozny and C.~Elkan,
+``Transforming classifier scores into accurate multiclass probability estimates,''
+in \emph{Proc.\ 8th ACM SIGKDD Int.\ Conf.\ Knowl.\ Discov.\ Data Min.}, 2002, pp.~694--699.
+
+\bibitem{sun2016}
+B.~Sun, J.~Feng, and K.~Saenko,
+``Return of frustratingly easy domain adaptation,''
+in \emph{Proc.\ 30th AAAI Conf.\ Artif.\ Intell.}, 2016, pp.~2058--2065.
+
+\bibitem{ganin2016}
+Y.~Ganin, E.~Ustinova, H.~Ajakan, P.~Germain, H.~Larochelle, F.~Laviolette,
+M.~Marchand, and V.~Lempitsky,
+``Domain-adversarial training of neural networks,''
+\emph{J.\ Mach.\ Learn.\ Res.}, vol.~17, no.~59, pp.~1--35, 2016.
+
+\bibitem{sakar2019}
+C.~O.~Sakar, G.~Serbes, A.~Gunduz, H.~C.~Tunc, H.~Nizam, B.~E.~Sakar,
+M.~Tutuncu, T.~Aydin, M.~E.~Isenkul, and H.~Apaydin,
+``A comparative analysis of speech signal processing algorithms for Parkinson's disease classification and the use of the tunable Q-factor wavelet transform,''
+\emph{IEEE Access}, vol.~7, pp.~123842--123853, 2019.
+
+\bibitem{datta2026}
+N.~Datta and V.~Miranda Soberanis,
+``Quantifying methodological inflation in clinical machine learning: A cross-modality audit of subject-level leakage and nested feature selection for Parkinson's disease,''
+2026, \emph{arXiv:2611.14533}.
+
+\bibitem{kumar2026}
+A.~Kumar, M.~Gyanchandani, and S.~Shukla,
+``Data complexity-aware feature selection with symmetric splitting for robust Parkinson's disease detection,''
+\emph{Symmetry}, vol.~18, no.~1, Art.\ no.~22, 2026, doi: 10.3390/sym18010022.
+
+\bibitem{omodunbi2025}
+B.~A.~Omodunbi, D.~B.~Olawade, O.~F.~Awe, A.~A.~Soladoye, N.~Aderinto, S.~V.~Ovsepian, and S.~Boussios,
+``Stacked ensemble learning for classification of Parkinson's disease using telemonitoring vocal features,''
+\emph{Diagnostics}, vol.~15, no.~12, Art.\ no.~1467, 2025, doi: 10.3390/diagnostics15121467.
+
+\end{thebibliography}
+
+\balance
+\end{document}

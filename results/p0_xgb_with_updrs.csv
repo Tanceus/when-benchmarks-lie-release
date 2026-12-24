@@ -1,0 +1,4 @@
+run,features,n_test,accuracy,f1,roc_auc,params
+"make_all draft protocol, random 80/20 split",f18 + motor_UPDRS + total_UPDRS (20),1175.0,1.0,1.0,1.0,"{'learning_rate': 0.01, 'max_depth': 3, 'n_estimators': 100, 'subsample': 0.8}"
+"reproduction of March-2026 setting: 9 held-out subjects [5, 9, 14, 20, 26, 27, 30, 31, 40]","all columns except subject# (21), incl. test_time, motor_UPDRS, total_UPDRS",1235.0,0.9951417004048583,0.9932584269662922,0.9998978943546922,"{'n_estimators': 300, 'max_depth': 4, 'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8}"
+"file model_comparison.csv (2026-03-04, outside repo: ../results/tables/)",per v22-v26 drafts: '22 features',,0.9951417004048584,0.9932584269662922,0.9998978943546922,parkinsons_ml_project config.yaml

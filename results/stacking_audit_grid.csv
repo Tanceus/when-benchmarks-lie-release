@@ -1,0 +1,3 @@
+features,n_combinations,share_all_three_weights_negative,share_any_weight_positive,auc_ran_median,auc_ran_min,auc_ran_max,auc_ran_share_below_0.5,auc_sak_median,auc_sak_min,auc_sak_max,auc_sak_share_below_0.5,auc_oxf_median,auc_oxf_min,auc_oxf_max,auc_oxf_share_below_0.5
+f18,15552,0.41724537037037035,0.5827546296296297,0.05030176333723086,0.03156999610246962,0.3840159916852685,1.0,,,,,,,,
+f13,15552,0.15869341563786007,0.8413065843621399,,,,,0.3220347591607565,0.23676677009456265,0.481253693853428,1.0,0.28741496598639454,0.20521541950113378,0.36267006802721086,1.0

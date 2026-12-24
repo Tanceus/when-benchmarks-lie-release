@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Rebuilt by make_all.py
+results/_checkpoints/
+results/_smoke/
+results/figures/
+results/logs/
+results/tables/*.tex
+models/

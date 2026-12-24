@@ -1,0 +1,3 @@
+scheme,n_repeats,n_folds_total,n_distinct_folds,n_distinct_partitions,mean_pairwise_jaccard_same_fold_pairs
+StratifiedGroupKFold(shuffle=True),10,50,25,9,0.5814785859813555
+StratifiedKFold on subjects (majority label),10,50,50,10,0.10502631185534926

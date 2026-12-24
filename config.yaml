@@ -1,0 +1,122 @@
+# Single source of configuration for make_all.py and leakage_mechanism.py.
+# All paths are relative to this file's folder.
+
+seed: 42
+
+paths:
+  results_dir: results
+  tables_dir: results/tables
+  figures_dir: results/figures
+  # Values transcribed from the July-2 draft PDF (research_paper_28_8.pdf).
+  draft_values: draft_values_2026-07-02.csv
+  # Outputs of the original scripts that the July-2 draft was built from (read-only).
+  cached_fixed_dir: results/fixed                 # fixed_pipeline.py + cc_coral_and_stats.py, 2026-05-29
+  cached_master_metrics: results/all_metrics.csv  # master_pipeline.py, 2026-05-28
+  cached_dann_summary: results/dann_final/dann_summary.txt
+  # Fresh run of the unmodified original scripts (copied into results/ after the run).
+  rerun_dir: results/orig_rerun_2026-12-20
+  # March-2026 run that produced the "0.995" figure (copied into results/tables/).
+  march_model_comparison: results/tables/model_comparison.csv
+
+data:
+  uci: data/uci_parkinsons.csv
+  sakar_raw: data/sakar_extracted/pd_speech_features.csv
+  sakar_13: data/sakar_external.csv
+  oxford_raw: data/kaggle_download/parkinsons.data
+  oxford_13: data/external_dataset_2.csv
+
+label:
+  column: total_UPDRS
+  threshold: 30
+
+features:
+  f18: [age, sex, "Jitter(%)", "Jitter(Abs)", "Jitter:RAP", "Jitter:PPQ5", "Jitter:DDP",
+        Shimmer, "Shimmer(dB)", "Shimmer:APQ3", "Shimmer:APQ5", "Shimmer:APQ11", "Shimmer:DDA",
+        NHR, HNR, RPDE, DFA, PPE]
+  f13: ["Jitter(%)", "Jitter(Abs)", "Jitter:RAP", "Jitter:PPQ5", "Jitter:DDP",
+        Shimmer, "Shimmer(dB)", "Shimmer:APQ3", "Shimmer:APQ5", "Shimmer:APQ11", "Shimmer:DDA",
+        NHR, HNR]
+  acoustic16: ["Jitter(%)", "Jitter(Abs)", "Jitter:RAP", "Jitter:PPQ5", "Jitter:DDP",
+               Shimmer, "Shimmer(dB)", "Shimmer:APQ3", "Shimmer:APQ5", "Shimmer:APQ11", "Shimmer:DDA",
+               NHR, HNR, RPDE, DFA, PPE]
+  updrs: [motor_UPDRS, total_UPDRS]
+
+# Draft protocol = what fixed_pipeline.py / cc_coral_and_stats.py do.
+split:
+  test_size: 0.2
+cv:
+  inner_folds: 5      # StratifiedKFold(shuffle=True): row-level tuning (draft protocol, sensitivity table)
+  group_folds: 5      # GroupKFold on subject#: primary tuning and evaluation
+grids:
+  logreg: {clf__C: [0.001, 0.01, 0.1, 1, 10, 100]}
+  svm: {clf__C: [0.1, 1, 10, 100], clf__gamma: [scale, auto, 0.001, 0.01]}
+  rf: {n_estimators: [100, 200, 500], max_depth: [null, 10, 20, 30], min_samples_split: [2, 5, 10]}
+  xgb: {n_estimators: [100, 200, 300], max_depth: [3, 5, 7], learning_rate: [0.01, 0.1, 0.3], subsample: [0.8]}
+stacking:
+  cv: 5
+coral:
+  reg: 1.0e-4
+# Execution only: changes speed, not numbers (inner threads per worker are fixed at 1, as with n_jobs=-1).
+compute:
+  n_workers: 3
+  checkpoint_dir: results/_checkpoints
+dann:
+  seeds: [42, 123, 456]
+  epochs: 150
+  lr: 5.0e-4
+  weight_decay: 1.0e-4
+  batch_size: 32
+  grl_anneal_epochs: 75
+  torch_threads: 8   # library default on this machine; DANN results change with this value
+  # scripts/dann_final.py experiment 2 ("aggressive", lambda=2), run on Sakar and Oxford
+  aggressive: {epochs: 200, lr: 1.0e-3, grl_final: 2.0, grl_anneal_epochs: 100}
+calibration:
+  n_bins: 10
+threshold:
+  grid_min: 0.10
+  grid_max: 0.90
+  step: 0.01
+  tune_fraction: 0.30   # P1 item 7: fraction of Sakar subjects used to pick t*
+stats:
+  n_boot: 1000          # P1 item 4: subject-clustered bootstrap resamples
+  dann_seed_for_tests: 42
+
+# Primary protocol (grouped_protocol.py): every hyper-parameter is chosen with GroupKFold(subject#) on UCI.
+# Learners use the grids above. CORAL and CC-CORAL reuse the SVM tuned this way (ridge fixed at coral.reg).
+grouped:
+  dann_grid: {grl_final: [0.5, 1.0, 2.0], lr: [5.0e-4, 1.0e-3]}   # epochs, annealing, batch size: as in dann above
+  dann_tune_threads: 1   # PyTorch threads per tuning run; the final runs use dann.torch_threads
+  n_perm: 1000           # permutation test of the GroupKFold AUC
+  # Library defaults (scikit-learn 1.8.0, xgboost 3.2.0, PyTorch 2.12.0), written out so they cannot move with a library
+  # version. DANN has no library default: lambda = 1 is the unscaled gradient reversal, lr is the default of torch.optim.Adam.
+  # Used by robustness.py. Stacking = its three base learners at these values; CORAL and CC-CORAL use the SVM's.
+  library_defaults:
+    logreg: {clf__C: 1.0}
+    svm: {clf__C: 1.0, clf__gamma: scale}
+    rf: {n_estimators: 100, max_depth: null, min_samples_split: 2}
+    xgb: {n_estimators: 100, max_depth: 6, learning_rate: 0.3, subsample: 1.0}
+    dann: {grl_final: 1.0, lr: 1.0e-3}
+
+# March-2026 "0.995" setting (parkinsons_ml_project/config.yaml, src/train.py):
+# 9-subject held-out split, XGBoost in a StandardScaler pipeline.
+march_repro:
+  test_subjects: [5, 9, 14, 20, 26, 27, 30, 31, 40]
+  xgb: {n_estimators: 300, max_depth: 4, learning_rate: 0.05, subsample: 0.8, colsample_bytree: 0.8}
+
+# P2 (leakage_mechanism.py). Fixed hyperparameters = the draft's Table II.
+leakage:
+  table2_params:
+    logreg: {C: 1.0, max_iter: 2000}
+    svm: {C: 1.0, gamma: scale}
+    rf: {n_estimators: 500, max_depth: null, min_samples_leaf: 2}
+    xgb: {n_estimators: 400, learning_rate: 0.05, max_depth: 6, subsample: 0.8}
+  identity_probe:
+    test_size: 0.2
+    rf_trees: 500
+  sgkf:
+    n_splits: 5
+    n_repeats: 10
+  permutation:
+    n_perm: 1000
+    learners: [logreg, svm, rf, xgb]   # stack excluded: ~4 h CPU at 1000 permutations
+    chunk: 50          # permutations per checkpoint

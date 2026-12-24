@@ -1,0 +1,94 @@
+key,location,row,column,draft_text,draft_value,cmp,note
+T3.logreg.acc,Table III,Logistic Regression,Accuracy,0.873,0.873,eq,
+T3.logreg.f1,Table III,Logistic Regression,F1,0.861,0.861,eq,
+T3.logreg.auc,Table III,Logistic Regression,ROC-AUC,0.851,0.851,eq,
+T3.svm.acc,Table III,SVM (RBF),Accuracy,0.891,0.891,eq,
+T3.svm.f1,Table III,SVM (RBF),F1,0.879,0.879,eq,
+T3.svm.auc,Table III,SVM (RBF),ROC-AUC,0.893,0.893,eq,
+T3.rf.acc,Table III,Random Forest,Accuracy,0.912,0.912,eq,
+T3.rf.f1,Table III,Random Forest,F1,0.899,0.899,eq,
+T3.rf.auc,Table III,Random Forest,ROC-AUC,0.951,0.951,eq,
+T3.xgb.acc,Table III,XGBoost,Accuracy,0.921,0.921,eq,
+T3.xgb.f1,Table III,XGBoost,F1,0.905,0.905,eq,
+T3.xgb.auc,Table III,XGBoost,ROC-AUC,0.972,0.972,eq,
+T3.stack.acc,Table III,Stacking,Accuracy,0.918,0.918,eq,
+T3.stack.f1,Table III,Stacking,F1,0.903,0.903,eq,
+T3.stack.auc,Table III,Stacking,ROC-AUC,0.961,0.961,eq,
+T4.logreg.random_auc,Table IV,Logistic Regression,Random-Split AUC,0.851,0.851,eq,
+T4.logreg.gkf_auc,Table IV,Logistic Regression,GroupKFold AUC,0.471,0.471,eq,
+T4.svm.random_auc,Table IV,SVM (RBF),Random-Split AUC,0.893,0.893,eq,
+T4.svm.gkf_auc,Table IV,SVM (RBF),GroupKFold AUC,0.481,0.481,eq,
+T4.rf.random_auc,Table IV,Random Forest,Random-Split AUC,0.951,0.951,eq,
+T4.rf.gkf_auc,Table IV,Random Forest,GroupKFold AUC,0.472,0.472,eq,
+T4.xgb.random_auc,Table IV,XGBoost,Random-Split AUC,0.972,0.972,eq,
+T4.xgb.gkf_auc,Table IV,XGBoost,GroupKFold AUC,0.478,0.478,eq,
+T4.xgb.drop,Table IV / Sec VI-B,XGBoost,random minus GroupKFold AUC,0.494,0.494,eq,
+T5.logreg.ext1_auc,Table V,LogReg,Ext1 AUC (Sakar),0.724,0.724,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.logreg.ext2_auc,Table V,LogReg,Ext2 AUC (Oxford),0.673,0.673,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.svm.ext1_auc,Table V,SVM (RBF),Ext1 AUC (Sakar),0.547,0.547,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.svm.ext2_auc,Table V,SVM (RBF),Ext2 AUC (Oxford),0.722,0.722,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.rf.ext1_auc,Table V,Random Forest,Ext1 AUC (Sakar),0.572,0.572,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.rf.ext2_auc,Table V,Random Forest,Ext2 AUC (Oxford),0.647,0.647,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.xgb.ext1_auc,Table V,XGBoost,Ext1 AUC (Sakar),0.582,0.582,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.xgb.ext2_auc,Table V,XGBoost,Ext2 AUC (Oxford),0.599,0.599,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.stack.ext1_auc,Table V,Stacking,Ext1 AUC (Sakar),0.582,0.582,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T5.stack.ext2_auc,Table V,Stacking,Ext2 AUC (Oxford),0.667,0.667,eq,PDF Table V body is '...'; value from paper_v28_clean.tex
+T6.uci.brier,Table VI,UCI internal (XGBoost),Brier (best),0.0647,0.0647,eq,
+T6.uci.ece,Table VI,UCI internal (XGBoost),ECE,0.0346,0.0346,eq,text Sec VI-D calls this post-isotonic ECE
+T6.ext1.brier,Table VI,Ext1 transfer (LogReg),Brier (best),0.2008,0.2008,eq,
+T6.ext1.ece,Table VI,Ext1 transfer (LogReg),ECE,0.1684,0.1684,eq,text Sec VI-D calls this post-isotonic ECE
+T6.degradation,Table VI,Degradation factor,Brier ratio,3.11,3.11,eq,
+T7.svm.acc,Table VII,Baseline SVM,Acc.,0.643,0.643,eq,
+T7.svm.f1,Table VII,Baseline SVM,F1,0.722,0.722,eq,
+T7.svm.auc,Table VII,Baseline SVM,AUC,0.547,0.547,eq,
+T7.svm.sens,Table VII,Baseline SVM,Sens.,0.680,0.680,eq,
+T7.svm.spec,Table VII,Baseline SVM,Spec.,0.410,0.410,eq,
+T7.svm.bal,Table VII,Baseline SVM,Bal.,0.545,0.545,eq,
+T7.coral.acc,Table VII,CORAL,Acc.,0.521,0.521,eq,
+T7.coral.f1,Table VII,CORAL,F1,0.312,0.312,eq,
+T7.coral.auc,Table VII,CORAL,AUC,0.519,0.519,eq,
+T7.coral.sens,Table VII,CORAL,Sens.,0.487,0.487,eq,
+T7.coral.spec,Table VII,CORAL,Spec.,0.556,0.556,eq,
+T7.coral.bal,Table VII,CORAL,Bal.,0.521,0.521,eq,
+T7.cc_coral.acc,Table VII,CC-CORAL,Acc.,0.418,0.418,eq,
+T7.cc_coral.f1,Table VII,CC-CORAL,F1,0.404,0.404,eq,
+T7.cc_coral.auc,Table VII,CC-CORAL,AUC,0.677,0.677,eq,
+T7.cc_coral.sens,Table VII,CC-CORAL,Sens.,0.264,0.264,eq,
+T7.cc_coral.spec,Table VII,CC-CORAL,Spec.,0.870,0.870,eq,
+T7.cc_coral.bal,Table VII,CC-CORAL,Bal.,0.567,0.567,eq,
+T7.dann_mean.acc,Table VII,DANN (mean),Acc.,0.587,0.587,eq,
+T7.dann_mean.f1,Table VII,DANN (mean),F1,0.512,0.512,eq,
+T7.dann_mean.auc,Table VII,DANN (mean),AUC,0.593,0.593,eq,
+T7.dann_mean.sens,Table VII,DANN (mean),Sens.,0.358,0.358,eq,
+T7.dann_mean.spec,Table VII,DANN (mean),Spec.,0.884,0.884,eq,
+T7.dann_mean.bal,Table VII,DANN (mean),Bal.,0.621,0.621,eq,
+T7.cc_minus_coral_auc,Table VII / Abstract / Sec VI-E,CC-CORAL minus CORAL,AUC gain,+0.158,0.158,eq,
+T8.mcnemar.svm_logreg.p,Table VIII,McNemar: SVM vs. LogReg,p,p=0.005,0.005,eq,
+T8.mcnemar.svm_coral.p,Table VIII,McNemar: SVM vs. CORAL,p,p<0.001,0.001,lt,
+T8.mcnemar.svm_cc_coral.p,Table VIII,McNemar: SVM vs. CC-CORAL,p,p<0.001,0.001,lt,
+T8.mcnemar.coral_dann.p,Table VIII,McNemar: CORAL vs. DANN,p,p=0.113,0.113,eq,
+T8.boot_svm_auc.lo,Table VIII,Bootstrap SVM AUC CI (Sakar),lower,0.499,0.499,eq,
+T8.boot_svm_auc.hi,Table VIII,Bootstrap SVM AUC CI (Sakar),upper,0.591,0.591,eq,
+T8.wilcoxon.p,Table VIII,Wilcoxon UCI vs. Ext1 (paired),p,p=0.125,0.125,eq,
+X.threshold.tstar,Sec VI-D / Fig 1,SVM on Sakar,F1-optimal t*,0.31,0.31,eq,
+X.threshold.f1_at_tstar,Sec VI-D,SVM on Sakar,F1 at t*,0.804,0.804,eq,
+X.threshold.f1_at_05,Sec VI-D,SVM on Sakar,F1 at t=0.5,0.722,0.722,eq,
+X.dann.f1_seed42,Sec VI-E / VII-D,DANN lambda=1 seed 42,F1 (Sakar),0.554,0.554,eq,
+X.dann.f1_seed123,Sec VI-E / VII-D,DANN lambda=1 seed 123,F1 (Sakar),0.553,0.553,eq,
+X.dann.f1_seed456,Sec VI-E / VII-D,DANN lambda=1 seed 456,F1 (Sakar),0.575,0.575,eq,
+X.dann_lambda2.f1_mean,Sec VII-D,DANN lambda=2,F1 (Sakar) mean,near 0.50,0.50,approx,'stayed near 0.50'
+F1.random_auc.lo,Fig 1,Random-Split Eval,AUC range low,0.85,0.85,eq,min of Table III AUC
+F1.random_auc.hi,Fig 1,Random-Split Eval,AUC range high,0.97,0.97,eq,max of Table III AUC
+F1.gkf_auc.lo,Fig 1 / Abstract,GroupKFold Eval,AUC range low,0.47,0.47,eq,min of Table IV GKF AUC
+F1.gkf_auc.hi,Fig 1 / Abstract,GroupKFold Eval,AUC range high,0.48,0.48,eq,max of Table IV GKF AUC
+F1.cross_auc.lo,Fig 1 / Abstract,Cross-Corpus Eval,AUC range low,0.55,0.55,eq,min of Table V AUC
+F1.cross_auc.hi,Fig 1 / Abstract,Cross-Corpus Eval,AUC range high,0.72,0.72,eq,max of Table V AUC
+F3.svm.uci_auc,Fig 3,SVM,Random UCI AUC,0.893,0.893,eq,
+F3.svm.gkf_auc,Fig 3,SVM,GroupKFold AUC,0.481,0.481,eq,
+F3.svm.sakar_auc,Fig 3,SVM,Cross-corpus Sakar AUC,0.547,0.547,eq,
+F4.jitter_mean.uci,Fig 4 / Sec VII-F,Jitter(%),UCI mean,0.00613,0.00613,eq,
+F4.jitter_mean.sakar,Fig 4 / Sec VII-F,Jitter(%),Sakar mean,0.00232,0.00232,eq,
+F4.hnr_mean.uci,Fig 4 / Sec VII-F,HNR,UCI mean,21.67,21.67,eq,
+F4.hnr_mean.sakar,Fig 4 / Sec VII-F,HNR,Sakar mean,18.86,18.86,eq,
+F4.ks_n_sig,Fig 4 / Sec VII-F,KS UCI vs Sakar,features with p<0.001 (of 13),13,13,eq,'KS tests significant on all 13 shared features'
+X.leak_xgb_auc,Sec XI Conclusion,XGBoost with UPDRS,ROC-AUC,0.995,0.995,eq,source traced in p0_xgb_with_updrs.csv

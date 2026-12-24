@@ -1,0 +1,7 @@
+claim,corpus,row-level tuning,"grouped tuning, centred (primary)",library defaults,grid median,"grouped tuning, uncentred"
+CC-CORAL gain over the same SVM,Sakar,+0.076 (p=0.026),+0.026 (p=0.014),-0.015 (p=0.679),-0.009 (p=0.863),+0.016 (p=0.064)
+CC-CORAL gain over the same SVM,Oxford,-0.101 (p=0.366),-0.053 (p=0.214),-0.017 (p=0.834),-0.083 (p=0.370),-0.032 (p=0.348)
+CORAL AUC,Sakar,0.432,0.684,0.593,0.628,0.695
+CORAL AUC,Oxford,0.638,0.648,0.631,0.658,0.652
+LogReg AUC,Sakar,0.724,0.679,0.724,0.723,n/a
+LogReg AUC,Oxford,0.673,0.765,0.673,0.677,n/a

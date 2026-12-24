@@ -1,0 +1,5 @@
+split,model,features,hyperparameters,auc,accuracy,f1,nn_same_subject_rate,auc_note
+"random stratified 80/20, seed 42 (same as Table III)",nn1,f18,"k=1, euclidean, standardized",0.8197938442641344,0.8221276595744681,0.7956989247311828,0.7880851063829787,hard 0/1 scores
+"random stratified 80/20, seed 42 (same as Table III)",nn1,acoustic16,"k=1, euclidean, standardized",0.6793543091332129,0.6859574468085107,0.6342913776015857,0.4646808510638298,hard 0/1 scores
+"random stratified 80/20, seed 42 (same as Table III)",xgb,f18,"draft-protocol GridSearch {'learning_rate': 0.1, 'max_depth': 7, 'n_estimators': 200, 'subsample': 0.8}",0.9719082544969233,0.9063829787234042,0.8944337811900192,,
+"random stratified 80/20, seed 42 (same as Table III)",xgb,f18,Table II,0.9720470301999551,0.9046808510638298,0.892925430210325,,

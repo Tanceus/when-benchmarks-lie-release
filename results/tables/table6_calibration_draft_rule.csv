@@ -1,0 +1,4 @@
+Setting,Brier (best),ECE
+"UCI internal (XGBoost, 18 feat.)",0.0646592378616333,0.03462890333317694
+"Ext1 transfer (Logistic Regression, 13 feat.)",0.20081066178432286,0.16842845541420454
+Degradation factor,3.1056762873395605,

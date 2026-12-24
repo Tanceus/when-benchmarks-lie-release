@@ -1,0 +1,41 @@
+protocol,feature_set,model,params,inner_cv_auc,outer_fold,outer_fold_auc
+draft (StratifiedKFold inner CV),f18,logreg,{'clf__C': 100},0.6575284489475348,,
+draft (StratifiedKFold inner CV),f18,svm,"{'clf__C': 100, 'clf__gamma': 'auto'}",0.9017388574069664,,
+draft (StratifiedKFold inner CV),f18,rf,"{'max_depth': None, 'min_samples_split': 2, 'n_estimators': 500}",0.9548850206290525,,
+draft (StratifiedKFold inner CV),f18,xgb,"{'learning_rate': 0.1, 'max_depth': 7, 'n_estimators': 200, 'subsample': 0.8}",0.9786397031870315,,
+draft (StratifiedKFold inner CV),f18,stack,"RF+XGB+SVM (tuned above), LogisticRegression meta",,,
+draft (StratifiedKFold inner CV),f13,logreg,{'clf__C': 1},0.615558448700579,,
+draft (StratifiedKFold inner CV),f13,svm,"{'clf__C': 100, 'clf__gamma': 'scale'}",0.7238403554340433,,
+draft (StratifiedKFold inner CV),f13,rf,"{'max_depth': None, 'min_samples_split': 5, 'n_estimators': 500}",0.7411285955474798,,
+draft (StratifiedKFold inner CV),f13,xgb,"{'learning_rate': 0.1, 'max_depth': 7, 'n_estimators': 300, 'subsample': 0.8}",0.7373685299521214,,
+draft (StratifiedKFold inner CV),f13,stack,"RF+XGB+SVM (tuned above), LogisticRegression meta",,,
+group (GroupKFold subject# inner CV),f18,logreg,{'clf__C': 0.001},0.4774404627994045,,
+group (GroupKFold subject# inner CV),f18,svm,"{'clf__C': 0.1, 'clf__gamma': 0.001}",0.4499409650924786,,
+group (GroupKFold subject# inner CV),f18,rf,"{'max_depth': 20, 'min_samples_split': 5, 'n_estimators': 100}",0.29974747374735594,,
+group (GroupKFold subject# inner CV),f18,xgb,"{'learning_rate': 0.3, 'max_depth': 3, 'n_estimators': 300, 'subsample': 0.8}",0.32731949043939357,,
+group (GroupKFold subject# inner CV),f18,stack,"RF+XGB+SVM (tuned above), LogisticRegression meta; group-disjoint meta folds; meta coefficients rf=-1.28, xgb=-0.98, svm=-1.64",,,
+group (GroupKFold subject# inner CV),f13,logreg,{'clf__C': 0.001},0.48441151732608584,,
+group (GroupKFold subject# inner CV),f13,svm,"{'clf__C': 0.1, 'clf__gamma': 0.001}",0.47655031160689865,,
+group (GroupKFold subject# inner CV),f13,rf,"{'max_depth': 20, 'min_samples_split': 5, 'n_estimators': 100}",0.47119187999439116,,
+group (GroupKFold subject# inner CV),f13,xgb,"{'learning_rate': 0.3, 'max_depth': 7, 'n_estimators': 300, 'subsample': 0.8}",0.4692074769341065,,
+group (GroupKFold subject# inner CV),f13,stack,"RF+XGB+SVM (tuned above), LogisticRegression meta; group-disjoint meta folds; meta coefficients rf=-0.56, xgb=-0.13, svm=-2.14",,,
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,logreg,{'clf__C': 0.001},0.46448412739891093,0,0.44176265818056865
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,logreg,{'clf__C': 100},0.5543012410707404,1,0.28345864661654135
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,logreg,{'clf__C': 0.001},0.57578604799805,2,0.4310189041521368
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,logreg,{'clf__C': 0.001},0.6154204876470346,3,0.5310620553409106
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,logreg,{'clf__C': 0.001},0.5216233333878119,4,0.43786902058457255
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,svm,"{'clf__C': 100, 'clf__gamma': 'scale'}",0.5366117926102403,0,0.41705137973794687
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,svm,"{'clf__C': 0.1, 'clf__gamma': 0.001}",0.520613345036144,1,0.3921095843055916
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,svm,"{'clf__C': 1, 'clf__gamma': 0.001}",0.5687205672959948,2,0.41388833985119516
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,svm,"{'clf__C': 1, 'clf__gamma': 0.001}",0.5753293546911665,3,0.4034847518661615
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,svm,"{'clf__C': 0.1, 'clf__gamma': 'scale'}",0.5780876661398079,4,0.2464508094645081
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,rf,"{'max_depth': 10, 'min_samples_split': 2, 'n_estimators': 100}",0.4223233426304606,0,0.4403806791866493
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,rf,"{'max_depth': None, 'min_samples_split': 2, 'n_estimators': 100}",0.4211729073267215,1,0.42433238268084
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,rf,"{'max_depth': 10, 'min_samples_split': 10, 'n_estimators': 100}",0.3792220276416711,2,0.5077155482768845
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,rf,"{'max_depth': 10, 'min_samples_split': 10, 'n_estimators': 100}",0.3757174035710976,3,0.5450004376258174
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,rf,"{'max_depth': None, 'min_samples_split': 10, 'n_estimators': 100}",0.5025888644523331,4,0.13038605230386052
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,xgb,"{'learning_rate': 0.3, 'max_depth': 5, 'n_estimators': 300, 'subsample': 0.8}",0.40828899404266544,0,0.4684255150673061
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,xgb,"{'learning_rate': 0.1, 'max_depth': 3, 'n_estimators': 100, 'subsample': 0.8}",0.5397966851945029,1,0.306324719845591
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,xgb,"{'learning_rate': 0.01, 'max_depth': 3, 'n_estimators': 100, 'subsample': 0.8}",0.3443837578536426,2,0.4712272874871172
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,xgb,"{'learning_rate': 0.3, 'max_depth': 3, 'n_estimators': 100, 'subsample': 0.8}",0.40183083736607406,3,0.5803981144579067
+nested GroupKFold (outer 5 x inner GroupKFold 5),f18,xgb,"{'learning_rate': 0.3, 'max_depth': 3, 'n_estimators': 200, 'subsample': 0.8}",0.5222301997493197,4,0.24263057651454106

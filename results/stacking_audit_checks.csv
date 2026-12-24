@@ -1,0 +1,11 @@
+features,check,passed,detail
+f18,"classes are [0, 1] in the stack, the meta-learner and every base learner",True,
+f18,"meta-features are the base learners' P(class 1), in the order rf, xgb, svm",True,
+f18,"every training row is predicted exactly once, by models that never saw its patient",True,
+f18,both classes occur in the training and the held-out part of every meta fold,True,
+f18,"meta-learner refitted on separately computed, index-aligned out-of-fold predictions gives the same coefficients",True,max difference 0.0e+00
+f13,"classes are [0, 1] in the stack, the meta-learner and every base learner",True,
+f13,"meta-features are the base learners' P(class 1), in the order rf, xgb, svm",True,
+f13,"every training row is predicted exactly once, by models that never saw its patient",True,
+f13,both classes occur in the training and the held-out part of every meta fold,True,
+f13,"meta-learner refitted on separately computed, index-aligned out-of-fold predictions gives the same coefficients",True,max difference 0.0e+00
