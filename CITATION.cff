@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: If you use this code or these results, please cite them as below.
+title: "When Benchmarks Lie: Subject Identity Leakage and Cross-Domain Failure in Voice-Based Parkinson's Severity Classification"
+type: software
+authors:
+  - family-names: Nalawade
+    given-names: Tanishq
+version: "1.0"
+license: MIT
+repository-code: https://github.com/Tanceus/when-benchmarks-lie-release
