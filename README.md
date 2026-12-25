@@ -1,7 +1,7 @@
 # When Benchmarks Lie
 
 Code, data and results for the paper *When Benchmarks Lie: Subject Identity Leakage and Cross-Domain
-Failure in Voice-Based Parkinson's Severity Classification* (Tanishq Nalawade). The source is in `paper_rewrite/paper_v28_corrected.tex`.
+Failure in Voice-Based Parkinson's Severity Classification* (Tanishq Nalawade). The paper is in `paper/` (main paper and supplementary).
 
 The paper trains voice models on UCI Parkinson's Telemonitoring and tests them on two other corpora,
 Sakar and Oxford/Kaggle. Its main results:
@@ -101,8 +101,16 @@ settings `stacking_audit_grid.csv`. `summary.md` prints most of these files in o
 | `external_transfer.py` | Transfer between Sakar and Oxford |
 | `scripts/` | Scripts of an earlier draft, kept for comparison. `make_all.py` does not call them. |
 | `results/fixed/`, `results/orig_rerun_2026-12-20/`, `draft_values_2026-07-02.csv` | Numbers of that draft, used only for `p0_table_diff.csv` |
-| `paper_rewrite/` | Paper source and figures |
-| `scripts/architecture_figures_corrected.py` | Draws the two architecture diagrams (Figs. 1 and 2) |
+| `paper/` | Paper and supplementary: source, PDFs and figures |
+| `paper_rewrite/` | Earlier, longer version (v28) |
+| `scripts/check_numbers.py` | Compares every number in the tables and text of the paper with `results/` |
+| `scripts/architecture_figures_corrected.py` | Draws the two architecture diagrams (Fig. 1 and Fig. S1) |
+
+To check the numbers of the paper against the result files:
+
+```
+python scripts/check_numbers.py results paper/paper_v29_main.tex paper/paper_v29_supp.tex
+```
 
 ## Licence
 

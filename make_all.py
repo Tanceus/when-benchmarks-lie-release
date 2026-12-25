@@ -644,7 +644,7 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
         out.append(stem)
 
     ks4 = ["logreg", "svm", "rf", "xgb"]
-    fig, ax = plt.subplots(figsize=(3.5, 2.2))
+    fig, ax = plt.subplots(figsize=(3.6, 2.0))
     w = 0.36
     xs = np.arange(4)
     series = [("Random split", [G["random_auc"][k] for k in ks4], "#4c72b0"),
@@ -652,16 +652,16 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
     for i, (lab, vals, col) in enumerate(series):
         ax.bar(xs + (i - 0.5) * w, vals, w, label=lab, color=col)
         for x, v in zip(xs + (i - 0.5) * w, vals):
-            ax.text(x, v + 0.01, f"{v:.3f}", ha="center", fontsize=5.5)
+            ax.text(x, v + 0.01, f"{v:.3f}", ha="center", fontsize=6)
     ax.axhline(0.5, ls="--", color="grey", lw=0.7)
     ax.set_xticks(xs, ["LogReg", "SVM", "RF", "XGBoost"])
     ax.set_ylim(0, 1.05)
     ax.set_ylabel("ROC-AUC")
-    ax.legend(fontsize=5, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
+    ax.legend(fontsize=6.5, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
     save(fig, "fig2_random_vs_groupkfold")
 
     y, te = D["y"], D["te"]
-    fig, ax = plt.subplots(figsize=(3.0, 3.0))
+    fig, ax = plt.subplots(figsize=(3.6, 2.0))
     sak_auc = roc_auc_score(D["sak"]["y"], G["ext1"]["xgb"])
     for lab, yy, pp in [(f"Random UCI (AUC={G['random_auc']['xgb']:.3f})", y[te], G["uci18"]["xgb"]),
                         (f"GroupKFold OOF (mean fold AUC={G['gkf_auc']['xgb']:.3f})", y, G["gkf_oof"]["xgb"]),
@@ -671,10 +671,13 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
     ax.plot([0, 1], [0, 1], "--", color="grey", lw=0.7)
     ax.set_xlabel("False positive rate")
     ax.set_ylabel("True positive rate")
-    ax.legend(fontsize=5, frameon=False, loc="lower right")
+    h, lb = ax.get_legend_handles_labels()   # above the axes, so that it covers no curve
+    ax.legend([h[0], h[2], h[1]], [lb[0], lb[2], lb[1]], fontsize=6.3, frameon=False, loc="lower center",
+              bbox_to_anchor=(0.45, 0.98), ncol=2, columnspacing=0.8, handlelength=1.2)
     save(fig, "fig3_roc_regimes")
 
-    fig, axes = plt.subplots(1, 2, figsize=(5.0, 2.0))
+    fig, axes = plt.subplots(1, 2, figsize=(3.7, 1.45))
+    fig.subplots_adjust(wspace=0.3)
     for ax, f in zip(axes, ["Jitter(%)", "HNR"]):
         a, b = D["uci"][f].values, D["sak"]["df"][f].values
         lo, hi = np.percentile(np.r_[a, b], [0.5, 99.5])
@@ -683,7 +686,7 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
         ax.plot(grid, gaussian_kde(b)(grid), label="Sakar")
         p = float(ks.loc[ks.feature == f, "ks_p"].iloc[0])
         ax.set_title(f"{f}  KS p={p:.2e}", fontsize=7)
-        ax.legend(fontsize=5, frameon=False)
+        ax.legend(fontsize=6, frameon=False)
     save(fig, "fig4_kde_uci_vs_sakar")
 
     c = cal[cal.features == "f13"]
@@ -701,17 +704,19 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
 
     # Reliability of the SVM before and after the isotonic map fitted on UCI out-of-fold predictions
     f13, uci = cfg["features"]["f13"], D["uci"]
-    fig, axes = plt.subplots(1, 2, figsize=(5.0, 2.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.7, 1.75), sharey=True)
+    fig.subplots_adjust(wspace=0.12)
     pu, ps = predict(G["p13"], "svm", uci[f13].values[te]), G["ext1"]["svm"]
     for ax, ttl, fn in ((axes[0], "Before", lambda p: p), (axes[1], "After isotonic", G["iso_svm"].transform)):
         for lab, yy, p, ls in (("UCI test", y[te], fn(pu), "-"), ("Sakar", D["sak"]["y"], fn(ps), "--")):
             b = np.clip((p * 10).astype(int), 0, 9)
             keep = [i for i in range(10) if (b == i).any()]
             ax.plot([p[b == i].mean() for i in keep], [yy[b == i].mean() for i in keep], ls, color="black", marker="o",
-                    ms=3, lw=1, label=f"{lab} (Brier {np.mean((p - yy) ** 2):.3f})")
+                    ms=2.5, lw=1, label=f"{lab} (Brier {np.mean((p - yy) ** 2):.3f})")
         ax.plot([0, 1], [0, 1], ":", color="grey", lw=0.8)
-        ax.set(xlim=(0, 1), ylim=(0, 1), xlabel="Mean predicted probability", title=ttl)
-        ax.legend(fontsize=5, frameon=False, loc="lower right")
+        ax.set(xlim=(0, 1), ylim=(0, 1.04), xlabel="Mean predicted probability", xticks=[0, 0.5, 1], xticklabels=["0", "0.5", "1"])
+        ax.set_title(ttl, fontsize=7)
+        ax.legend(fontsize=6, frameon=False, loc="lower right", borderaxespad=0.1, handlelength=1.6)
     axes[0].set_ylabel("Fraction positive")
     save(fig, "fig4_calibration")
 
@@ -723,7 +728,7 @@ def figures(cfg: dict, D: dict, G: dict, cal: pd.DataFrame, ks: pd.DataFrame) ->
     ax.axvline(0.5, color="grey", ls=":", lw=0.7)
     ax.set_xlabel("threshold t (SVM, Sakar)")
     ax.set_ylabel("F1")
-    ax.legend(fontsize=5, frameon=False)
+    ax.legend(fontsize=6, frameon=False)
     save(fig, "fig6_threshold_holdout_svm")
     return out
 

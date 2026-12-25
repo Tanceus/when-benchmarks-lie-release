@@ -79,8 +79,7 @@ clinical machine learning.
 
 \subsection{Motivation}
 We started this project expecting the usual story: high accuracy on the
-UCI Parkinson's Telemonitoring corpus, modest drops under distribution
-shift, a tidy paper. What we got was different. Once we enforced a
+UCI Parkinson's Telemonitoring corpus and modest drops under distribution shift. What we got was different. Once we enforced a
 patient-disjoint cross-validation split, our best model collapsed from
 an AUC of 0.97 to 0.41, and every other learner fell to between 0.37 and
 0.43---no better than chance.
@@ -105,7 +104,7 @@ test data is drawn from the same distribution as the training data.
 In clinical voice analysis this assumption almost never holds:
 microphones differ, recording rooms differ, patient cohorts differ, and the
 clinical scoring instrument used to derive labels differs between
-studies~\cite{quinonero2009,ben2010}. We therefore expect a non-zero
+studies~\cite{quinonero2009,ben2010,ngo2022}. We therefore expect a non-zero
 gap between internal benchmark numbers and operational numbers. What
 was unexpected here is how much of the internal number was an artefact
 of leakage in the first place---before any shift even enters the picture.
@@ -116,7 +115,7 @@ First, many studies split recordings rather than
 patients~\cite{kumar2026}, even though the UCI Telemonitoring corpus
 contains roughly 140 recordings per patient~\cite{tsanas2010}. Recent
 work has started to measure or avoid this
-problem~\cite{datta2026,kumar2026,omodunbi2025}. Second, cross-corpus
+problem~\cite{datta2026,kumar2026,omodunbi2025,tougui2021}. Second, cross-corpus
 evaluation is less common, and when present it is often reported as a
 single accuracy number,
 without calibration or threshold diagnostics. Third, post-hoc tools
@@ -128,8 +127,7 @@ A separate practice that we believe matters: \textit{motor\_UPDRS} and
 \textit{total\_UPDRS} are routinely retained as predictors in published
 pipelines that derive the severity label from one of those same scores.
 The model is given the answer, then graded on a multiple-choice exam.
-We were surprised to find this in our own initial pipeline, and we
-suspect we are not alone.
+Our own initial pipeline contained this error, and others may as well.
 
 \subsection{Contributions}
 This paper makes four contributions, in order of importance:
@@ -222,13 +220,12 @@ problems. SHAP~\cite{lundberg2017} is the standard explainability tool
 in the literature but offers no invariance guarantee under shift.
 
 \subsection{Domain Adaptation}
-Quinonero-Candela et al.~\cite{quinonero2009} provide the classical
+Qui\~{n}onero-Candela et al.~\cite{quinonero2009} provide the classical
 taxonomy of dataset shift (covariate, label, concept). Ben-David et
 al.~\cite{ben2010} prove a target-risk bound in terms of source risk
 plus an $\mathcal{H}\Delta\mathcal{H}$ divergence between domains.
 CORAL~\cite{sun2016} aligns source and target second-order moments.
-DANN~\cite{ganin2016} uses gradient reversal to learn a domain-invariant
-encoder. Both target $P(X)$, not $P(Y|X)$. CC-CORAL,
+DANN~\cite{ganin2016} uses gradient reversal to learn a domain-invariant encoder, an approach already applied to PD detection across four speech corpora~\cite{ibarra2023}. Both target $P(X)$, not $P(Y|X)$~\cite{wilson2020}. CC-CORAL,
 described in Section~IV, makes the alignment class-conditional.
 
 \subsection{Calibration and Threshold Selection}
@@ -300,8 +297,7 @@ $1-(1-\rho)^{m_k}$ places at least one recording from speaker $k$
 in both train and test, where $\rho$ is the test fraction. For
 $m_k\!=\!140$ and $\rho\!=\!0.2$, this probability is
 indistinguishable from $1$. Any speaker-specific structure
-(fundamental frequency, prosody, breath pattern) becomes a
-high-capacity shortcut. A patient-disjoint split forces
+(fundamental frequency, prosody, breath pattern) becomes a high-capacity shortcut~\cite{neto2019}. A patient-disjoint split forces
 $s_{\mathrm{train}}\cap s_{\mathrm{test}}\!=\!\emptyset$, which is
 what GroupKFold enforces.
 
@@ -340,8 +336,7 @@ The most consequential decision in the pipeline turned out to be the
 simplest. UCI Telemonitoring ships with both \textit{motor\_UPDRS} and
 \textit{total\_UPDRS}. We derive the binary label as
 $y\!=\!\mathbb{I}(\text{total\_UPDRS}\!\geq\!30)$. Keeping either UPDRS
-score in $X$ effectively gives the classifier the value used to make
-$y$, so we dropped both. We also dropped \textit{subject\#} and
+score in $X$ effectively gives the classifier the value used to make $y$~\cite{kapoor2023}, so we dropped both. We also dropped \textit{subject\#} and
 \textit{test\_time}, since the first is a literal identifier and the
 second is a date stamp. The remaining feature set has 18 columns:
 age, sex, and 16 acoustic descriptors (jitter, shimmer, NHR, HNR,
@@ -404,8 +399,7 @@ DANN~\cite{ganin2016} & MLP $64\!\to\!32$, 150 epochs; Sakar: lr $=\!10^{-3}$, $
 \subsection{CC-CORAL}
 CORAL aligns the global covariance of the source to the global
 covariance of the target. That works when $P(X)$ shifts uniformly
-across classes. It can fail when class-conditional structure differs
-between corpora, which is the case CC-CORAL is meant for.
+across classes. It can fail when class-conditional structure differs between corpora~\cite{zhao2019}, which is the case CC-CORAL is meant for.
 CC-CORAL fits a separate alignment per class and applies the
 class-specific transform to each source sample. Algorithm~\ref{alg:cccoral}
 shows the procedure.
@@ -510,9 +504,7 @@ thresholded metric uses $t\!=\!0.5$.
 
 \subsection{System Architecture}
 The end-to-end flow we just described is summarised in
-Fig.~\ref{fig:system_arch}. It is also the figure we keep returning to
-when something looks suspicious: if a number cannot be traced to one of
-those boxes, it does not belong in this paper.
+Fig.~\ref{fig:system_arch}. It also shows the stage at which each group of results is produced.
 
 \begin{figure}[t]
 \centering
@@ -554,7 +546,7 @@ subject-clustered bootstrap. We draw 1{,}000 resamples of whole
 subjects, not of rows: 252 subjects with three recordings each on Sakar,
 and 32 speakers on Oxford/Kaggle. All models are scored on the same
 resamples; one Oxford/Kaggle resample held no healthy speaker and is
-left out. We report percentile 95\% confidence intervals and two-sided
+left out. We report percentile 95\% confidence intervals~\cite{efron1993} and two-sided
 p-values, which cannot fall below 0.002 with this many resamples. We do
 not use DeLong's test~\cite{delong1988}, because it treats recordings as
 independent. Scores are never inverted. The AUC of DANN is the mean over
@@ -564,7 +556,7 @@ The main question is whether adaptation improves the learner it is
 applied to. CORAL and CC-CORAL are compared with the same SVM without
 adaptation, and DANN with a source-only network that has the same
 architecture, learning rate, epochs, and seeds. This gives three tests
-on each of two corpora, and we apply Holm's correction over all six.
+on each of two corpora, and we apply Holm's correction~\cite{holm1979} over all six.
 
 Two kinds of comparison are secondary, and their p-values are not
 corrected. One is the best adapted against the best unadapted model. We
@@ -628,8 +620,7 @@ XGBoost + UPDRS (leaky) & 1.000 & 1.000 & 1.000 \\
 \end{tabular}
 \end{table}
 
-The XGBoost result is the headline internal number. It is also the
-last number in this paper that looks comfortably ``deployable''. As
+The XGBoost result is the headline internal number. No result under a stricter evaluation rule comes close to it. As
 soon as we change the evaluation rule, everything else moves.
 
 \subsection{GroupKFold: The Main Finding}
@@ -660,15 +651,12 @@ XGBoost                & 0.967 & 0.414 & 0.553 & 0.45 \\
 \end{tabular}
 \end{table}
 
-Fig.~\ref{fig:groupkfold} makes this gap impossible to ignore: the
-random-split bars reach 0.95--0.97 for the two tree ensembles, and no
+Fig.~\ref{fig:groupkfold} shows this gap: the random-split bars reach 0.95--0.97 for the two tree ensembles, and no
 GroupKFold bar reaches 0.5. The $0.967 \rightarrow 0.414$ drop for
 XGBoost is 0.553 in absolute AUC. Logistic regression and the SVM, held
 back by strong regularisation, start at only 0.61--0.62 and still lose
 0.18 and 0.24.
-There is no architecture trick or regulariser sweep that would
-close a gap this size. The most honest reading is simple: the models
-are learning who the speaker is, not how sick the speaker is. UCI
+The simplest reading is that the models are learning who the speaker is, not how sick the speaker is. UCI
 gives them roughly 140 recordings per patient, and that is plenty for
 a tree ensemble to fingerprint a voice.
 
@@ -707,8 +695,7 @@ Mean & 42 & --- & 0.425 & 0.375 & 0.410 & 0.414 \\
 The drop to GroupKFold is 0.54--0.55 absolute AUC for the tree ensembles
 and 0.18--0.24 for logistic regression and the SVM. We read this as
 strong evidence that ``severity classification'' on random-row splits
-of longitudinal voice corpora is, to first order, a speaker
-identification task in disguise.}
+of longitudinal voice corpora is, to first order, a speaker identification task.}
 \label{fig:groupkfold}
 \end{figure}
 
@@ -902,8 +889,7 @@ stays close to it (0.557).
 \includegraphics[width=\columnwidth]{fig3_roc_regimes}
 \caption{ROC curves for XGBoost across three regimes: random-split UCI
 (upper-left), patient-disjoint GroupKFold (below the diagonal), and
-cross-corpus Sakar (near the diagonal). The shape of the three curves is
-the clearest summary of what the paper is actually about.}
+cross-corpus Sakar (near the diagonal). The shape of the three curves summarises the main finding.}
 \label{fig:roc}
 \end{figure}
 
@@ -947,8 +933,7 @@ Prevalence only & 0.245 & 0.189 & ---  & ---   & ---   \\
 \end{table}
 
 Fig.~\ref{fig:calibration} shows the reliability diagrams for the SVM.
-We were hoping the post-isotonic external curve would sit close to the
-diagonal. It does not.
+The post-isotonic external curve does not lie close to the diagonal.
 
 \begin{figure*}[t]
 \centering
@@ -1263,14 +1248,12 @@ names carry different marginals across corpora.}
 % =========================================================
 
 \subsection{Why Patient-Disjoint AUC Collapses}
-The blunt answer: because random-split AUC was measuring the wrong
-thing. UCI Telemonitoring contains roughly 140 recordings per patient.
+The direct explanation is that random-split AUC was measuring the wrong thing. UCI Telemonitoring contains roughly 140 recordings per patient.
 A tree ensemble with a few hundred trees has more than enough capacity
 to memorise the per-speaker distribution of jitter, shimmer, and
 fundamental frequency. Under a random split, the test set contains
 near-twin recordings of the training set. Under GroupKFold, those
-twins are gone. The drop from 0.967 to 0.414 is, we think, a textbook
-case of subject-identity leakage masquerading as severity prediction.
+twins are gone. The drop from 0.967 to 0.414 is, we think, a clear case of subject-identity leakage masquerading as severity prediction.
 
 A natural question is whether the GroupKFold AUC of $0.37$--$0.43$ is
 \textit{itself} a problem with our features rather than a true ceiling.
@@ -1287,9 +1270,7 @@ PD at all}. The acoustic correlates of being mildly affected within
 a PD cohort are not the same as the acoustic correlates of being
 healthy versus mildly affected. We did not align label semantics
 between corpora because doing so would require domain knowledge we
-do not have. We mention it here because any reader who treats Sakar
-transfer as a fair test of severity classification is being charitable
-to us.
+do not have. We mention it here because transfer to Sakar is not a strict test of severity classification.
 
 \subsection{What Adaptation Added}
 Nothing that survived our checks. The case for a class-conditional
@@ -1311,8 +1292,7 @@ add a signal that the source labels do not carry. Our UCI models rank
 held-out UCI patients no better than chance, so there may be little to
 align. We did not test this explanation directly. A single tuned
 comparison would have told a different story, with $p\!=\!0.014$ and no
-sign of trouble. An adapted model needs its own unadapted learner next
-to it, at more than one setting.
+sign of trouble. An adapted model needs its own unadapted learner next to it, at more than one setting~\cite{gulrajani2021}.
 
 \subsection{DANN Stability}
 Our earlier draft of this paper contained a strong claim about DANN
@@ -1352,23 +1332,20 @@ rule is tied to a specific result in this paper.
   \item \textbf{Patient-disjoint evaluation is mandatory.} Random
   splits on longitudinal voice corpora overstate performance by
   0.18--0.55 absolute AUC in our experiments. GroupKFold is the cheapest
-  fix and should be the default, for hyperparameter tuning as well as
-  for testing.
+  fix and should be the default, for hyperparameter tuning as well as for testing~\cite{saeb2017,tougui2021}.
   \item \textbf{Remove leakage features explicitly.} If the binary
   label is derived from a column that remains in $X$, the model is
   reading the answer. We dropped \textit{motor\_UPDRS} and
   \textit{total\_UPDRS} for this reason.
   \item \textbf{Validate on at least one external corpus.} Internal
-  AUC, no matter how high, does not bound external AUC. Calibration
-  and threshold stability also need to be checked on the external
+  AUC, no matter how high, does not bound external AUC~\cite{hires2023,ramspek2021}. Calibration and threshold stability also need to be checked on the external
   set.
   \item \textbf{Test an adapted model against its own unadapted
   learner.} Do it at library defaults and over the grid as well as at the
   tuned setting. The one gain here that passed an uncorrected test was gone
   at both.
   \item \textbf{Report calibration alongside discrimination.}
-  Probability estimates that look reasonable internally can drift
-  badly under shift: ECE rose for every model, from 0.01--0.17 on UCI to
+  Probability estimates that look reasonable internally can drift badly under shift~\cite{ovadia2019}: ECE rose for every model, from 0.01--0.17 on UCI to
   0.19--0.36 on Sakar.
   \item \textbf{Tune the decision threshold on target data.} A 0.5
   default is not a clinical decision; it is a software default. Do not
@@ -1628,7 +1605,8 @@ A.~Tsanas, M.~A.~Little, P.~E.~McSharry, J.~Spielman, and L.~O.~Ramig,
 \emph{IEEE Trans.\ Biomed.\ Eng.}, vol.~59, no.~5, pp.~1264--1271, May 2012.
 
 \bibitem{tsanas2011}
-A.~Tsanas, ``Nonlinear speech analysis algorithms mapped to a standard metric achieve clinically useful quantification of average Parkinson's disease symptom severity,''
+A.~Tsanas, M.~A.~Little, P.~E.~McSharry, and L.~O.~Ramig,
+``Nonlinear speech analysis algorithms mapped to a standard metric achieve clinically useful quantification of average Parkinson's disease symptom severity,''
 \emph{J.\ R.\ Soc.\ Interface}, vol.~8, no.~59, pp.~842--855, Jun.\ 2011.
 
 \bibitem{breiman2001}
@@ -1690,7 +1668,7 @@ M.~Marchand, and V.~Lempitsky,
 C.~O.~Sakar, G.~Serbes, A.~Gunduz, H.~C.~Tunc, H.~Nizam, B.~E.~Sakar,
 M.~Tutuncu, T.~Aydin, M.~E.~Isenkul, and H.~Apaydin,
 ``A comparative analysis of speech signal processing algorithms for Parkinson's disease classification and the use of the tunable Q-factor wavelet transform,''
-\emph{IEEE Access}, vol.~7, pp.~123842--123853, 2019.
+\emph{Appl.\ Soft Comput.}, vol.~74, pp.~255--263, Jan.\ 2019.
 
 \bibitem{datta2026}
 N.~Datta and V.~Miranda Soberanis,
@@ -1706,6 +1684,74 @@ A.~Kumar, M.~Gyanchandani, and S.~Shukla,
 B.~A.~Omodunbi, D.~B.~Olawade, O.~F.~Awe, A.~A.~Soladoye, N.~Aderinto, S.~V.~Ovsepian, and S.~Boussios,
 ``Stacked ensemble learning for classification of Parkinson's disease using telemonitoring vocal features,''
 \emph{Diagnostics}, vol.~15, no.~12, Art.\ no.~1467, 2025, doi: 10.3390/diagnostics15121467.
+
+\bibitem{kapoor2023}
+S.~Kapoor and A.~Narayanan,
+``Leakage and the reproducibility crisis in machine-learning-based science,''
+\emph{Patterns}, vol.~4, no.~9, Art.\ no.~100804, Sep.\ 2023.
+
+\bibitem{saeb2017}
+S.~Saeb, L.~Lonini, A.~Jayaraman, D.~C.~Mohr, and K.~P.~Kording,
+``The need to approximate the use-case in clinical machine learning,''
+\emph{GigaScience}, vol.~6, no.~5, Art.\ no.~gix019, May 2017.
+
+\bibitem{neto2019}
+E.~Chaibub~Neto \emph{et al.},
+``Detecting the impact of subject characteristics on machine learning-based diagnostic applications,''
+\emph{npj Digit.\ Med.}, vol.~2, Art.\ no.~99, Oct.\ 2019.
+
+\bibitem{tougui2021}
+I.~Tougui, A.~Jilbab, and J.~El~Mhamdi,
+``Impact of the choice of cross-validation techniques on the results of machine learning-based diagnostic applications,''
+\emph{Healthc.\ Inform.\ Res.}, vol.~27, no.~3, pp.~189--199, Jul.\ 2021.
+
+\bibitem{ngo2022}
+Q.~C.~Ngo, M.~A.~Motin, N.~D.~Pah, P.~Drot\'{a}r, P.~Kempster, and D.~Kumar,
+``Computerized analysis of speech and voice for Parkinson's disease: A systematic review,''
+\emph{Comput.\ Methods Programs Biomed.}, vol.~226, Art.\ no.~107133, Nov.\ 2022.
+
+\bibitem{hires2023}
+M.~Hire\v{s}, P.~Drot\'{a}r, N.~D.~Pah, Q.~C.~Ngo, and D.~K.~Kumar,
+``On the inter-dataset generalization of machine learning approaches to Parkinson's disease detection from voice,''
+\emph{Int.\ J.\ Med.\ Inform.}, vol.~179, Art.\ no.~105237, Nov.\ 2023.
+
+\bibitem{ibarra2023}
+E.~J.~Ibarra, J.~D.~Arias-Londo\~{n}o, M.~Za\~{n}artu, and J.~I.~Godino-Llorente,
+``Towards a corpus (and language)-independent screening of Parkinson's disease from voice and speech through domain adaptation,''
+\emph{Bioengineering}, vol.~10, no.~11, Art.\ no.~1316, Nov.\ 2023.
+
+\bibitem{wilson2020}
+G.~Wilson and D.~J.~Cook,
+``A survey of unsupervised deep domain adaptation,''
+\emph{ACM Trans.\ Intell.\ Syst.\ Technol.}, vol.~11, no.~5, pp.~1--46, Oct.\ 2020.
+
+\bibitem{zhao2019}
+H.~Zhao, R.~Tachet~des~Combes, K.~Zhang, and G.~J.~Gordon,
+``On learning invariant representations for domain adaptation,''
+in \emph{Proc.\ 36th Int.\ Conf.\ Mach.\ Learn.}, 2019, pp.~7523--7532.
+
+\bibitem{gulrajani2021}
+I.~Gulrajani and D.~Lopez-Paz,
+``In search of lost domain generalization,''
+in \emph{Proc.\ Int.\ Conf.\ Learn.\ Represent.}, 2021, \emph{arXiv:2007.01434}.
+
+\bibitem{ovadia2019}
+Y.~Ovadia \emph{et al.},
+``Can you trust your model's uncertainty? Evaluating predictive uncertainty under dataset shift,''
+in \emph{Adv.\ Neural Inf.\ Process.\ Syst.}, vol.~32, 2019.
+
+\bibitem{holm1979}
+S.~Holm, ``A simple sequentially rejective multiple test procedure,''
+\emph{Scand.\ J.\ Statist.}, vol.~6, no.~2, pp.~65--70, 1979.
+
+\bibitem{efron1993}
+B.~Efron and R.~J.~Tibshirani,
+\emph{An Introduction to the Bootstrap}. New York, NY, USA: Chapman \& Hall, 1993.
+
+\bibitem{ramspek2021}
+C.~L.~Ramspek, K.~J.~Jager, F.~W.~Dekker, C.~Zoccali, and M.~van~Diepen,
+``External validation of prognostic models: What, why, how, when and where?''
+\emph{Clin.\ Kidney J.}, vol.~14, no.~1, pp.~49--58, Jan.\ 2021.
 
 \end{thebibliography}
 
