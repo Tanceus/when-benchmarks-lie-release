@@ -103,6 +103,7 @@ settings `stacking_audit_grid.csv`. `summary.md` prints most of these files in o
 | `scripts/` | Scripts of an earlier draft, kept for comparison. `make_all.py` does not call them. |
 | `results/fixed/`, `results/orig_rerun_2026-12-20/`, `draft_values_2026-07-02.csv` | Numbers of that draft, used only for `p0_table_diff.csv` |
 | `paper_rewrite/` | Paper source and figures |
+| `scripts/architecture_figures_corrected.py` | Draws the two architecture diagrams (Figs. 1 and 2) |
 
 ## Licence
 
