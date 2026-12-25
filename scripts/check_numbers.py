@@ -198,7 +198,7 @@ PHRASES = [(t, compile_phrase(t), v) for t, v in rules(R)]; used = set(); BODY =
 for name, c in SRC.items():
     b = c[c.index('\\begin{document}'):c.index('\\begin{thebibliography}')]
     b = re.sub(r'\\begin\{(tabular[x*]?)\}.*?\\end\{\1\}', '', b, flags=re.S)
-    b = re.sub(r'\\includegraphics\[[^]]*\]|\\\\\[[^]]*\]|[\d.]+\\(text|column)width|\\setlength\{\\tabcolsep\}\{[^}]*\}|\\rule\{[^}]*\}\{[^}]*\}', '', b).replace('\\!', '').replace('$', '').replace('~', ' ')
+    b = re.sub(r'\\includegraphics\[[^]]*\]|\\\\\[[^]]*\]|[\d.]+\\(text|column)width|\\setlength\{\\tabcolsep\}\{[^}]*\}|\\rule\{[^}]*\}\{[^}]*\}|\\url\{[^}]*\}|\bv\d+\.\d+\b', '', b).replace('\\!', '').replace('$', '').replace('~', ' ')
     BODY[name] = b = ' '.join(b.split()); seen = set()
     for t, rx, v in PHRASES:
         for m in rx.finditer(b):
