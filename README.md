@@ -1,8 +1,7 @@
 # When Benchmarks Lie
 
 Code, data and results for the paper *When Benchmarks Lie: Subject Identity Leakage and Cross-Domain
-Failure in Voice-Based Parkinson's Severity Classification* (Tanishq Nalawade, supervised by Prof. Deepak
-Mane, Vishwakarma University, Pune). The source is in `paper_rewrite/paper_v28_corrected.tex`.
+Failure in Voice-Based Parkinson's Severity Classification* (Tanishq Nalawade). The source is in `paper_rewrite/paper_v28_corrected.tex`.
 
 The paper trains voice models on UCI Parkinson's Telemonitoring and tests them on two other corpora,
 Sakar and Oxford/Kaggle. Its main results:
