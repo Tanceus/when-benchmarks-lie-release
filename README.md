@@ -9,8 +9,8 @@ Sakar and Oxford/Kaggle. Its main results:
 - **No domain adaptation gain survives.** CORAL, a class-conditional variant (CC-CORAL) and an adversarial
   network (DANN) are each compared with the same learner without adaptation. None of the six tests is
   significant after a Holm correction.
-- **Random splits measure speaker identity.** XGBoost falls from 0.967 AUC on a random split to 0.414 when
-  patients are kept apart.
+- **High random-split scores are consistent with speaker identity rather than disease severity.** XGBoost
+  falls from 0.967 AUC on a random split to 0.414 when patients are kept apart.
 - **The best Sakar AUC in the main results, 0.724, is plain logistic regression** at its library defaults.
 
 ## Reproduce

@@ -1,6 +1,4 @@
 % ============================================================
-% Manuscript - target venue TBD
-% Full rewrite for original submission. Compiles with pdflatex.
 % ============================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -14,6 +12,13 @@
 \usepackage{array}
 \usepackage{cite}
 \usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+% xurl alone breaks a URL after any character; allow a break only after a slash
+\renewcommand{\UrlBreaks}{}
+\renewcommand{\UrlBigBreaks}{\do\/}   % never between the two slashes of https://
+\makeatletter\g@addto@macro\UrlOrds{\do\:}\makeatother   % no break after the colon
+\Urlmuskip=0mu\relax   % no gaps around the slashes
+\urlstyle{same}
 \usepackage{microtype}
 \usepackage{balance}
 \usepackage{xcolor}

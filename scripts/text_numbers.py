@@ -30,6 +30,7 @@ def rules(R):
     QG = R('stacking_audit_grid').set_index('features').loc['f18']
     pp = R('primary_groupkfold_permutation').set_index('learner'); ks = R('tables/fig4_ks_uci_vs_sakar').set_index('feature')
     fo = R('primary_groupkfold_folds'); fo = lambda k, d=fo: d[d.model == k].auc
+    cv_ = R('primary_groupkfold_folds'); cv_ = cv_[cv_.model == 'xgb']; ALL = int(cv_.n_test.sum()); POS = round((cv_.n_test * cv_.test_prevalence).sum())
     cr = R('p2_updrs_crossing').iloc[-1]; T = R('p2_permutation_test'); rep = [y for t in ('p2_sgkf_repeated', 'p2_subject_split_repeated') for y in R(t).groupby('learner').auc.mean()]
     pat = [y for t in ('p2_patient_level_auc', 'p2_subject_split_patient_auc') for y in R(t).groupby('learner').patient_auc_majority_label.mean()]
     L = R('primary_lead_claim'); ld = lambda t, c, k, col: L[(L.tuning == t) & (L.corpus == c) & L.test.str.startswith(k)][col].iloc[0]
@@ -88,7 +89,7 @@ def rules(R):
     ("not of rows (@ on Sakar, @ on Oxford/Kaggle)", [R('primary_auc_tests').set_index('corpus').n_subjects[c].iloc[0] for c in ('Sakar', 'Oxford')]), ("of the Sakar subjects (@) and scored on the remaining 70\\% (@)", [th('F1', 'n_tune_subjects'), th('F1', 'n_eval_subjects')]),
     ("Only @ of the @ patients ever cross", [cr.crosses_30, cr.n_subjects]), ("The other @, who contribute @\\% of the recordings", [cr.n_subjects_always_0 + cr.n_subjects_always_1, 100 * (1 - cr.n_recordings_in_crossing_subjects / cr.n_recordings)]),
     # discussion, guidelines
-    ("The drop from # to # is, we think", [ran(XG), gkf(XG)]), ("higher AUC on Sakar (# at library defaults) and Oxford (# after tuning)", [lr('Sakar', 'at_defaults'), m('Oxford', 'logreg')]), ("A single tuned comparison, with p=#,", [s('Sakar', 'cc_coral', ps)]),
+    ("The drop from # to # is consistent with", [ran(XG), gkf(XG)]), ("higher AUC on Sakar (# at library defaults) and Oxford (# after tuning)", [lr('Sakar', 'at_defaults'), m('Oxford', 'logreg')]), ("A single tuned comparison, with p=#,", [s('Sakar', 'cc_coral', ps)]),
     ("a Sakar AUC in the #--# range", [min(g(k, 'Sakar', 'at_defaults') for k in ('logreg', 'svm', 'rf', 'xgb')), lr('Sakar', 'at_defaults')]), ("Random splits overstate AUC by #--#", [min(drop.values()), max(drop.values())]),
     # supplementary
     ("XGBoost names the right patient for #\\% of the test recordings, and the right patient is among its top five guesses for #\\%. Chance level is 1/42, or #\\%; always guessing the most frequent patients gives #\\% and #\\%", [100 * v for v in (i.accuracy, i.top5_accuracy, i.chance_uniform, i.chance_accuracy_majority, i.chance_top5_most_frequent)]),
@@ -104,5 +105,7 @@ def rules(R):
     ("on Sakar, DANN (#) against logistic regression (#), #, 95\\% CI [#,#], p=#; on Oxford/Kaggle, DANN (#) against the SVM (#), #, [#, #], p=#", [ld('row-level', c, 'best adapted', k) for c in ('Sakar', 'Oxford') for k in ('auc_a', 'auc_b', 'delta_auc', 'cboot_ci_lo', 'cboot_ci_hi', ps)]), ("improves on its own SVM on Sakar (#, p=#)", [fr(cc, 'Sakar', 'row'), fr(cc, 'Sakar', 'row', ps)]),
     ("differs from the SVM by # on Sakar (p=#) and # on Oxford/Kaggle (p=#)", [u('grid median', c, 'cc_coral', k) for c in ('Sakar', 'Oxford') for k in ('delta_auc', ps)]), ("drops to #, it gains # on Sakar (p=#, uncorrected), but at # it still trails logistic regression (#)", [u('row-level', 'Sakar', 'cc_coral', 'auc_unadapted'), u('row-level', 'Sakar', 'cc_coral', 'delta_auc'), u('row-level', 'Sakar', 'cc_coral', ps), u('row-level', 'Sakar', 'cc_coral', 'auc_adapted'), fr('LogReg', 'Sakar', 'row')]),
     ("on the random split is # and the highest is #", [QG.auc_ran_median, QG.auc_ran_max]), ("the stack averages # over five", [fo_new]),
+    ("Chance level is 1/42, or #\\%; always guessing the most frequent patients gives #\\% and #\\%", [100 * v for v in (i.chance_uniform, i.chance_accuracy_majority, i.chance_top5_most_frequent)]),
+    ("@,@ of the @,@ recordings (@\\%) are positive", [POS // 1000, POS % 1000, ALL // 1000, ALL % 1000, 100 * POS / ALL]), ("can show a gain (here p=#)", [s('Sakar', 'cc_coral', ps)]),
     ]
 SEC = [('cc_coral', 'coral'), ('cc_coral', 'logreg'), ('cc_coral', 'dann'), ('coral', 'logreg'), ('dann', 'svm'), ('dann', 'logreg'), ('dann', 'coral'), ('svm', 'logreg')]

@@ -1,6 +1,9 @@
 """Check every number of the paper against the released result files.
 
-Usage: python check_numbers.py RESULTS_DIR main.tex [supplementary.tex ...]
+Usage: python check_numbers.py RESULTS_DIR main.tex [supplementary.tex ...] [--ref master.tex master_supp.tex]
+
+--ref is for a version that holds only some of the tables: tables it lacks are looked up in the master, and its own
+tables and all of its text are checked as usual.
 
 1. Structure of each .tex file: environments, labels, references, citations, unused bibliography entries, table columns.
 2. Every table cell is compared with results/*.csv at its printed precision; some are recomputed from finer files.
@@ -13,7 +16,7 @@ import pathlib, re, sys
 import numpy as np, pandas as pd
 from text_numbers import rules
 
-RES = pathlib.Path(sys.argv[1]); FILES = [pathlib.Path(p) for p in sys.argv[2:]]
+RES = pathlib.Path(sys.argv[1]); ARGS = sys.argv[2:]; REF = ARGS[ARGS.index('--ref') + 1:] if '--ref' in ARGS else []; FILES = [pathlib.Path(p) for p in ARGS[:len(ARGS) - len(REF) - bool(REF)]]
 CITED = ['falls from 0.892 to 0.780', 'falls from 0.105 to -0.037',   # Datta and Miranda Soberanis (2026)
          '84.7\\% accuracy per recording', '77.8\\% per subject']            # Omodunbi et al. (2025)
 DESIGN = [r'\\rho=0\.2 ', r'[Bb]elow 0\.5\b', r'above 0\.5\b', r'reaches 0\.5\b', r't\\in\[0\.10,0\.90\]', r'steps of 0\.01', r't=0\.5\b', r'threshold 0\.5\b', r'\\lambda\\in\\\{0\.5', r'\\lambda=0\.5',
@@ -37,7 +40,7 @@ for name, c in SRC.items():
     prob = {'open environments': st, 'duplicate labels': [x for x in set(lab) if lab.count(x) > 1], 'undefined references': refs - set(lab),
             'undefined citations': cites - bibs, 'uncited bibliography entries': bibs - cites}
     print(f'{name}: {len(bibs)} references,', 'structure ok' if not any(prob.values()) else {k: v for k, v in prob.items() if v}); fail += sum(map(bool, prob.values()))
-code = '\n'.join(SRC.values())
+own = '\n'.join(SRC.values()); code = own + '\n' + '\n'.join(strip_comments(pathlib.Path(p).read_text(encoding='utf-8')) for p in REF)   # the version's own tables come first
 R = lambda f: pd.read_csv(RES / f'{f}.csv'); N = bad = 0
 flat = ' '.join(code.split())
 def block(l):
@@ -122,6 +125,11 @@ for r_ in rows('tab:fragility')[1:]:
         ck('frag ' + claim + c, r_[2:6], [rl, z.at_grouped_tuning, z.at_defaults, z['median']])
         if m == 'coral': ck('frag unc ' + c, r_[6:], [g1(m, c, 'uncentred').at_grouped_tuning])
         else: assert r_[6] == '---'
+if 'tab:fragshort' in own:   # the two CC-CORAL rows of the fragility table, turned round
+    t = rows('tab:fragshort')[1:]; assert len(t) == 5
+    for r_, k in zip(t, range(5)):
+        for j, c in ((1, 'Sakar'), (2, 'Oxford')):
+            z = SL[SL.protocol.str.startswith((prot + ['patient-grouped'])[k]) & (SL.corpus == c) & (SL.adapted == 'cc_coral') & (SL.covariance == ('uncentred' if k == 4 else 'centred'))].iloc[0]; ck('fragshort ' + r_[0] + c, num(r_[j]), [z.delta_auc, z.cboot_p])
 # main results table: medians and quartiles recomputed from the settings (stacking from its own summary)
 Gm = {'LogReg': 'logreg', 'SVM (RBF)': 'svm', 'Random Forest': 'rf', 'XGBoost': 'xgb', 'Stacking': 'stack', 'Source-only network': 'net', **NM2}
 t = [x for x in rows('tab:main') if x[0] in Gm or x[0].split('^')[0] in Gm]; assert len(t) == 9, [x[0] for x in rows('tab:main')]; allv = {'Sakar': [], 'Oxford': []}
@@ -165,10 +173,10 @@ sn = R('tables/sensitivity_row_level_tuning')
 for r, (_, v) in zip(rows('tab:rowlevel')[-8:], sn.iterrows()): ck('rowlevel ' + r[0], r[1:], v.iloc[1:].astype(float))
 # ---- speaker identity: rebuilt from the CSVs and searched for in the text
 sec = ' '.join(code.split())
-def has(t, what):
+def has(t, what, table=None):
     global N, bad
     N += 1
-    if t not in sec: bad += 1; print('MISSING', what, '->', t)
+    if t not in (' '.join(block(table).replace('\\!', '').split()) if table else sec): bad += 1; print('MISSING', what, '->', t)
 p=R('p2_identity_probe').set_index('model').loc['xgb']
 has(f'{p.accuracy*100:.1f}\\%','probe top-1'); has(f'{p.top5_accuracy*100:.1f}\\%','probe top-5'); has(f'{p.chance_accuracy_majority*100:.1f}\\% and {p.chance_top5_most_frequent*100:.1f}\\%','chance')
 c=R('p2_updrs_crossing').iloc[-1]; has(f'Only {int(c.crosses_30)} of the 42','crossing'); has(f'The other {int(c.n_subjects_always_0+c.n_subjects_always_1)}, who','constant'); has(f'{100*(1-c.n_recordings_in_crossing_subjects/c.n_recordings):.0f}\\% of the recordings','share')
@@ -178,13 +186,13 @@ o=R('p2_split_overlap').iloc[0]; has(f'only {int(o.n_distinct_folds)} of the {in
 A=R('p2_sgkf_repeated').groupby('learner').auc.mean(); B=R('p2_subject_split_repeated').groupby('learner').auc.mean(); P=R('p2_patient_level_auc').groupby('learner').patient_auc_majority_label.mean(); Q=R('p2_subject_split_patient_auc').groupby('learner').patient_auc_majority_label.mean(); T=R('p2_permutation_test').set_index('learner')
 for m,l in zip(['logreg','svm','rf','xgb','stack'],['Logistic Regression','SVM (RBF)','Random Forest','XGBoost','Stacking']):
     pv=f'{T.p_two_sided[m]:.2f}' if m in T.index else '---'
-    has(f'{l} & {A[m]:.3f} & {B[m]:.3f} & {P[m]:.3f} & {Q[m]:.3f} & {pv}','row'); pass
+    has(f'{l} & {A[m]:.3f} & {B[m]:.3f} & {P[m]:.3f} & {Q[m]:.3f} & {pv}','row','tab:leakage'); pass
 al=pd.concat([A,B]); has(f'between {al.min():.2f} and {al.max():.2f}','range'); has(f'{T.null_q025.min():.2f}--{T.null_q975.max():.2f}','null range'); assert T.p_two_sided.min()>=.15,T.p_two_sided.min()
 # ---- table of selected settings
 if 'tab:models' in code:
     import ast
     h = R('p0_selected_hyperparams'); h = h[h.protocol.str.startswith('group (') & h.outer_fold.isna() & (h.model != 'stack')]; h = {(r.feature_set, r.model): ast.literal_eval(r.params) for r in h.itertuples()}; dt = R('primary_dann_tuning'); dt = dt[dt.selected].set_index('target')
-    a, b = h['f18', 'xgb'], h['f13', 'xgb']; sec_ = sec; sec = sec.replace('\\!', '').replace('$', '')
+    a, b = h['f18', 'xgb'], h['f13', 'xgb']; sec_ = sec; sec = ' '.join(block('tab:models').replace('\\!', '').replace('$', '').split())
     for m_ in ('logreg', 'svm', 'rf'): assert h['f18', m_] == h['f13', m_]
     assert {k: v for k, v in a.items() if k != 'max_depth'} == {k: v for k, v in b.items() if k != 'max_depth'}
     has(f"LogReg & \\ell_2, C=0.001, " if h['f18', 'logreg']['clf__C'] == .001 else '?', 'settings LogReg'); has(f"C={h['f18', 'svm']['clf__C']}, \\gamma={h['f18', 'svm']['clf__gamma']},", 'settings SVM')
@@ -198,7 +206,7 @@ PHRASES = [(t, compile_phrase(t), v) for t, v in rules(R)]; used = set(); BODY =
 for name, c in SRC.items():
     b = c[c.index('\\begin{document}'):c.index('\\begin{thebibliography}')]
     b = re.sub(r'\\begin\{(tabular[x*]?)\}.*?\\end\{\1\}', '', b, flags=re.S)
-    b = re.sub(r'\\includegraphics\[[^]]*\]|\\\\\[[^]]*\]|[\d.]+\\(text|column)width|\\setlength\{\\tabcolsep\}\{[^}]*\}|\\rule\{[^}]*\}\{[^}]*\}|\\url\{[^}]*\}|\bv\d+\.\d+\b', '', b).replace('\\!', '').replace('$', '').replace('~', ' ')
+    b = re.sub(r'\\includegraphics\[[^]]*\]|\\\\\[[^]]*\]|[\d.]+\\(text|column)width|\\setlength\{\\tabcolsep\}\{[^}]*\}|\\rule\{[^}]*\}\{[^}]*\}|\\(?:url|nolinkurl)\{[^}]*\}|\\href\{[^}]*\}|\bv\d+\.\d+\b|Opus \d\.\d', '', b).replace('\\!', '').replace('$', '').replace('~', ' ')
     BODY[name] = b = ' '.join(b.split()); seen = set()
     for t, rx, v in PHRASES:
         for m in rx.finditer(b):
@@ -218,5 +226,6 @@ for name, c in SRC.items():
         print(f'{name}: abstract {len(a.split())} words')
 for t, _, _ in PHRASES:
     if t not in used: print('note: phrase no longer in the text:', t)
+tabs = [l for l in re.findall(r'\\label\{(tab:\w+)\}', own)]; print('tables in this version:', len(tabs), ' '.join(x[4:] for x in tabs))
 print('table and identity numbers checked', N, '| mismatches', bad); fail += bad
 print('RESULT:', 'ok' if not fail else f'{fail} problem(s)'); sys.exit(bool(fail))
